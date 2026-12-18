@@ -1,0 +1,95 @@
+# .gitignore for PedalBoardBuilder (C# / .NET / WPF, Visual Studio 2026, x64 only)
+
+## ---------------------------------------------------------------
+## Visual Studio and Rider IDE state
+## ---------------------------------------------------------------
+.vs/
+.vs.old-cache/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+.idea/
+*.sln.iml
+
+## ---------------------------------------------------------------
+## Build output
+## ---------------------------------------------------------------
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]64/
+artifacts/
+*_wpftmp.csproj
+*.pdb
+*.ilk
+*.tmp
+*.tmp_proj
+*.vspscc
+*.vssscc
+*.cache
+!*.[Cc]ache/
+
+## Publish output
+publish/
+*.[Pp]ublish.xml
+*.pubxml.user
+
+## ---------------------------------------------------------------
+## Tests and coverage
+## ---------------------------------------------------------------
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+
+## ---------------------------------------------------------------
+## NuGet (packages are restored, never committed)
+## ---------------------------------------------------------------
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.fragment.lock.json
+
+## ---------------------------------------------------------------
+## Secrets and machine-local settings
+## ---------------------------------------------------------------
+.env
+*.pfx
+*.snk
+appsettings.Development.json
+secrets.json
+
+## ---------------------------------------------------------------
+## OS and editor clutter
+## ---------------------------------------------------------------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+*~
+*.swp
+*.bak
+*.orig
+
+## ---------------------------------------------------------------
+## Keep the bundled ngspice runtime tracked.
+## The app needs these files to build and run, and patterns above
+## (such as *.bak or [Ll]og/) must never hide any of them.
+## ---------------------------------------------------------------
+!lib/
+!lib/**
