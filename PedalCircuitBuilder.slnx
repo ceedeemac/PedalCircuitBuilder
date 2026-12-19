@@ -1,0 +1,26 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/PedalCircuit.App/PedalCircuit.App.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/PedalCircuit.Audio/PedalCircuit.Audio.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/PedalCircuit.Core/PedalCircuit.Core.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/PedalCircuit.Spice/PedalCircuit.Spice.csproj">
+      <Platform Project="x64" />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PedalCircuit.Tests/PedalCircuit.Tests.csproj">
+      <Platform Project="x64" />
+    </Project>
+  </Folder>
+</Solution>

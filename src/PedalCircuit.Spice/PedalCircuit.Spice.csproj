@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PedalCircuit.Core\PedalCircuit.Core.csproj" />
+  </ItemGroup>
+
+  <!--
+    Copy the ngspice 47 shared-library build into the output as bin\...\ngspice\.
+    The folder layout is kept as shipped (dll-vs, lib, share) because ngspice.dll
+    finds its spinit script and code models relative to its own location.
+    Projects that reference this one pick these files up too.
+  -->
+  <ItemGroup>
+    <None Include="..\..\lib\ngspice\**\*" Exclude="..\..\lib\ngspice\include\**;..\..\lib\ngspice\lib\lib-vs\**">
+      <Link>ngspice\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Visible>false</Visible>
+    </None>
+  </ItemGroup>
+
+</Project>

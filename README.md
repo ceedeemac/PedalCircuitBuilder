@@ -1,12 +1,12 @@
-# The Pedal Board Builder
+# The Pedal Circuit Builder
 
 Draw a guitar pedal circuit, simulate it with ngspice, and hear the result.
 C# / WPF on .NET 10, Windows only, x64.
 
 ## Open and run
 
-1. Open `PedalBoardBuilder.slnx` in Visual Studio 2026.
-2. Set **PedalBoard.App** as the startup project (right-click it, *Set as Startup Project*).
+1. Open `PedalCircuitBuilder.slnx` in Visual Studio 2026.
+2. Set **PedalCircuit.App** as the startup project (right-click it, *Set as Startup Project*).
 3. Press F5. Pick a demo circuit, press **Run**, then **Play Output**.
 
 Tests: *Test > Run All Tests* in Visual Studio, or `dotnet test` from this folder.
@@ -15,17 +15,17 @@ Tests: *Test > Run All Tests* in Visual Studio, or `dotnet test` from this folde
 
 | Project | What it holds |
 |---|---|
-| `src/PedalBoard.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `SignalRules`, `SignalPresets`, `SignalSynth`, `Netlister`, `DeckWriter`, `SpectrumAnalyzer` (MathNet FFT), `BiasCheck`, `DesignFile` (.pedal save and open), `UndoHistory`, `PreferredValues` (E12), the JSON part library in `Library/`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
-| `src/PedalBoard.Spice` | `NgSpiceEngine`: P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output. |
-| `src/PedalBoard.Audio` | `AudioPlayer` (NAudio playback and WAV export). |
-| `src/PedalBoard.App` | WPF app: Nodify canvas with schematic parts, parts palette, property panel, toolbar, freqDef editor, zoomable waveform plot, deck and log tabs. |
-| `tests/PedalBoard.Tests` | xUnit tests for values, the netlister and the deck writer, plus real ngspice runs. |
+| `src/PedalCircuit.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `SignalRules`, `SignalPresets`, `SignalSynth`, `Netlister`, `DeckWriter`, `SpectrumAnalyzer` (MathNet FFT), `BiasCheck`, `DesignFile` (.pedal save and open), `UndoHistory`, `PreferredValues` (E12), the JSON part library in `Library/`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
+| `src/PedalCircuit.Spice` | `NgSpiceEngine`: P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output. |
+| `src/PedalCircuit.Audio` | `AudioPlayer` (NAudio playback and WAV export). |
+| `src/PedalCircuit.App` | WPF app: Nodify canvas with schematic parts, parts palette, property panel, toolbar, freqDef editor, zoomable waveform plot, deck and log tabs. |
+| `tests/PedalCircuit.Tests` | xUnit tests for values, the netlister and the deck writer, plus real ngspice runs. |
 
 ## Where the build plan stands
 
 Done: step 1 (set up), step 2 (hello ngspice), step 3 (hear it), step 4 (component
 model and netlister), step 5 (canvas), step 6 (full loop), step 7 (analysis) and step 8 (polish). Circuits are parts and wires
-(`src/PedalBoard.Core/Circuits`): `Netlister` turns a `Circuit` into SPICE lines and
+(`src/PedalCircuit.Core/Circuits`): `Netlister` turns a `Circuit` into SPICE lines and
 reports wiring problems in plain words before ngspice sees them.
 
 The canvas edits a real `Circuit`. Drag parts in from the palette, drag from pin to pin
@@ -58,7 +58,7 @@ after each change, and Play after run plays each result. Resistors, capacitors, 
 pots get a slider that steps through standard E12 values from a tenth to ten times the value.
 Keep as A stores a result as A, drawn in green on both plots, with Play A beside Play Output.
 
-Part numbers live in `src/PedalBoard.Core/Library`, one JSON file each, copied next to the app as
+Part numbers live in `src/PedalCircuit.Core/Library`, one JSON file each, copied next to the app as
 `library\`: add a file to add a part number. New parts: an N-channel JFET (J201) and an op-amp
 (TL072 and JRC4558 as subcircuits, one amplifier per part, with V+ and V- pins to wire to the
 battery and ground), plus the 2N2222 and a red LED. The TL072 is Texas Instruments's macromodel;
@@ -69,7 +69,7 @@ Next: reusable blocks (save a group of parts, such as a tone stack, to reuse).
 
 ## Git workflow
 
-The code lives in the private GitHub repo `ceedeemac/PedalBoardBuilder`.
+The code lives in the private GitHub repo `ceedeemac/PedalCircuitBuilder`.
 All work happens on a branch, goes in through a pull request, and is
 squash-merged: however many commits the branch has, it lands on top of `main`
 as a single commit, with no merge commit. GitHub deletes the branch after the merge.
