@@ -1,0 +1,6 @@
+{
+  "partNumber": "2N3904",
+  "kind": "Npn",
+  "description": "General-purpose small-signal NPN.",
+  "model": "IS=6.734f BF=416.4 VAF=74.03 RB=10 RC=1 CJE=4.493p CJC=3.638p TF=301.2p TR=239.5n"
+}

@@ -1,0 +1,6 @@
+{
+  "partNumber": "1N4148",
+  "kind": "Diode",
+  "description": "Silicon switching diode, the usual clipping pair.",
+  "model": "IS=4.352n N=1.906 RS=0.6458 BV=110 IBV=0.0001 CJO=7.048p VJ=0.869 M=0.03 FC=0.5 TT=3.48n"
+}

@@ -1,49 +1,125 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace PedalBoard.Core;
 
-public enum ModelKind { Diode, Npn, Pnp }
+public enum ModelKind { Diode, Npn, Pnp, Njf, OpAmp }
 
-/// <summary>A semiconductor model: the part number users pick and the .model line the deck needs.</summary>
-public sealed record ModelDef(string PartNumber, ModelKind Kind, string Parameters)
+/// <summary>
+/// A part number users pick and the SPICE text the deck needs for it: a .model line for a
+/// diode or transistor, or a .subckt block for an op-amp.
+/// </summary>
+public sealed record ModelDef(
+    string PartNumber, ModelKind Kind, string Parameters,
+    IReadOnlyList<string>? Subcircuit = null, string Description = "")
 {
-    /// <summary>The name used in the deck. It starts with a letter, since part numbers start with a digit.</summary>
-    public string SpiceName => (Kind == ModelKind.Diode ? "D" : "Q") + PartNumber;
+    /// <summary>
+    /// The name used in the deck. It starts with a letter (part numbers often start with a digit)
+    /// and has only letters, digits and underscores, so "Red LED" becomes DRed_LED.
+    /// </summary>
+    public string SpiceName => Prefix + new string(PartNumber.Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : '_').ToArray());
+
+    string Prefix => Kind switch
+    {
+        ModelKind.Diode => "D",
+        ModelKind.Njf => "J",
+        ModelKind.OpAmp => "OA_",
+        _ => "Q",
+    };
 
     string SpiceType => Kind switch
     {
         ModelKind.Diode => "D",
         ModelKind.Npn => "NPN",
-        _ => "PNP",
+        ModelKind.Pnp => "PNP",
+        _ => "NJF",
     };
 
-    public string ModelLine => $".model {SpiceName} {SpiceType}({Parameters})";
+    /// <summary>The .model line. Op-amps have a subcircuit instead: see <see cref="ModelLines"/>.</summary>
+    public string ModelLine => Kind == ModelKind.OpAmp
+        ? throw new InvalidOperationException($"{PartNumber} is an op-amp: it has a subcircuit, not a .model line.")
+        : $".model {SpiceName} {SpiceType}({Parameters})";
+
+    /// <summary>
+    /// Every deck line this part number needs. An op-amp's subcircuit pins are, in order:
+    /// non-inverting input, inverting input, positive supply, negative supply, output.
+    /// </summary>
+    public IEnumerable<string> ModelLines => Kind == ModelKind.OpAmp
+        ? [$".subckt {SpiceName} 1 2 3 4 5", .. Subcircuit ?? [], ".ends"]
+        : [ModelLine];
 }
 
 /// <summary>
-/// The semiconductor models the app ships with. Parameters are the commonly published
-/// SPICE values for each part. The architecture plan moves these to JSON files later.
+/// The parts the app knows by part number. Each one is a JSON file in the <c>library</c> folder
+/// next to the app, so adding a part number means adding a file, with no code change.
 /// </summary>
 public static class ModelLibrary
 {
-    static readonly Dictionary<string, ModelDef> Models = new ModelDef[]
-    {
-        // Silicon switching diodes, the usual clipping pair.
-        new("1N4148", ModelKind.Diode, "IS=4.352n N=1.906 RS=0.6458 BV=110 IBV=0.0001 CJO=7.048p VJ=0.869 M=0.03 FC=0.5 TT=3.48n"),
-        new("1N914", ModelKind.Diode, "IS=2.52n N=1.752 RS=0.568 BV=75 IBV=100u CJO=4p M=0.4 TT=20n"),
-        // Germanium: lower forward drop (about 0.3 V), softer clipping.
-        new("1N34A", ModelKind.Diode, "IS=2.6u N=1.3 RS=7 BV=60 IBV=15u CJO=0.8p M=0.33 VJ=0.3 TT=144n"),
+    /// <summary>The folder name, under the app's own folder.</summary>
+    public const string FolderName = "library";
 
-        new("2N3904", ModelKind.Npn, "IS=6.734f BF=416.4 VAF=74.03 RB=10 RC=1 CJE=4.493p CJC=3.638p TF=301.2p TR=239.5n"),
-        new("2N5088", ModelKind.Npn, "IS=5.911f BF=1122 VAF=62.37 NE=1.394 ISE=5.911f IKF=14.92m BR=1.271 NC=2 RB=10 RC=1.61 CJE=4.973p MJE=0.4146 CJC=4.017p MJC=0.3174 TF=821.7p TR=4.673n"),
-        new("2N3906", ModelKind.Pnp, "IS=1.41f BF=180.7 VAF=18.7 NE=1.5 IKF=80m BR=4.977 NC=2 RB=10 RC=2.5 CJE=8.063p MJE=0.3677 CJC=9.728p MJC=0.5776 TF=179.3p TR=33.42n"),
-    }.ToDictionary(m => m.PartNumber, StringComparer.OrdinalIgnoreCase);
+    static readonly Lazy<Dictionary<string, ModelDef>> Models = new(() => LoadFolder(DefaultFolder));
 
-    public static IReadOnlyCollection<ModelDef> All => Models.Values;
+    public static string DefaultFolder => Path.Combine(AppContext.BaseDirectory, FolderName);
 
-    public static IEnumerable<ModelDef> OfKind(ModelKind kind) => Models.Values.Where(m => m.Kind == kind);
+    public static IReadOnlyCollection<ModelDef> All => Models.Value.Values;
+
+    public static IEnumerable<ModelDef> OfKind(ModelKind kind) => Models.Value.Values.Where(m => m.Kind == kind);
 
     public static bool TryGet(string partNumber, out ModelDef model) =>
-        Models.TryGetValue(partNumber, out model!);
+        Models.Value.TryGetValue(partNumber, out model!);
 
     public static ModelDef Get(string partNumber) =>
         TryGet(partNumber, out var m) ? m : throw new KeyNotFoundException($"No model named '{partNumber}' in the library.");
+
+    static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    sealed record ModelFile(
+        string? PartNumber, ModelKind? Kind, string? Description, string? Model, List<string>? Subcircuit);
+
+    /// <summary>Reads every *.json file in a folder. A file that can't be used stops the load and says which file and why.</summary>
+    public static Dictionary<string, ModelDef> LoadFolder(string folder)
+    {
+        if (!Directory.Exists(folder))
+            throw new DirectoryNotFoundException($"The part library folder is missing: {folder}");
+
+        var models = new Dictionary<string, ModelDef>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var def = Parse(File.ReadAllText(path), Path.GetFileName(path));
+            if (!models.TryAdd(def.PartNumber, def))
+                throw new InvalidDataException($"{Path.GetFileName(path)}: part number {def.PartNumber} is already in another file.");
+        }
+        return models;
+    }
+
+    /// <summary>Reads one part file. <paramref name="fileName"/> is only for the error message.</summary>
+    public static ModelDef Parse(string json, string fileName)
+    {
+        ModelFile? f;
+        try { f = JsonSerializer.Deserialize<ModelFile>(json, Json); }
+        catch (JsonException ex) { throw new InvalidDataException($"{fileName}: {ex.Message}", ex); }
+
+        if (f is null || string.IsNullOrWhiteSpace(f.PartNumber))
+            throw new InvalidDataException($"{fileName}: needs a \"partNumber\".");
+        if (f.Kind is not { } kind)
+            throw new InvalidDataException($"{fileName}: needs a \"kind\": Diode, Npn, Pnp, Njf or OpAmp.");
+
+        if (kind == ModelKind.OpAmp)
+        {
+            if (f.Subcircuit is not { Count: > 0 })
+                throw new InvalidDataException($"{fileName}: an op-amp needs \"subcircuit\" lines.");
+            return new ModelDef(f.PartNumber.Trim(), kind, "", f.Subcircuit, f.Description ?? "");
+        }
+
+        if (string.IsNullOrWhiteSpace(f.Model))
+            throw new InvalidDataException($"{fileName}: needs \"model\" parameters, such as \"IS=1f BF=200\".");
+        return new ModelDef(f.PartNumber.Trim(), kind, f.Model.Trim(), null, f.Description ?? "");
+    }
 }

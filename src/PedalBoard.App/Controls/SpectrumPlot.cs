@@ -16,6 +16,7 @@ public sealed class SpectrumPlot : FrameworkElement
 {
     public static readonly DependencyProperty InputProperty = Register(nameof(Input), typeof(double[]), null);
     public static readonly DependencyProperty OutputProperty = Register(nameof(Output), typeof(double[]), null);
+    public static readonly DependencyProperty ReferenceProperty = Register(nameof(Reference), typeof(double[]), null);
     public static readonly DependencyProperty SampleRateProperty = Register(nameof(SampleRate), typeof(int), 48_000);
 
     static DependencyProperty Register(string name, Type type, object? fallback) =>
@@ -24,6 +25,8 @@ public sealed class SpectrumPlot : FrameworkElement
 
     public double[]? Input { get => (double[]?)GetValue(InputProperty); set => SetValue(InputProperty, value); }
     public double[]? Output { get => (double[]?)GetValue(OutputProperty); set => SetValue(OutputProperty, value); }
+    /// <summary>A/B compare: the output kept as A, drawn in green. Null for none.</summary>
+    public double[]? Reference { get => (double[]?)GetValue(ReferenceProperty); set => SetValue(ReferenceProperty, value); }
     public int SampleRate { get => (int)GetValue(SampleRateProperty); set => SetValue(SampleRateProperty, value); }
 
     public const double MinHz = 20, MaxHz = 20_000;
@@ -37,12 +40,14 @@ public sealed class SpectrumPlot : FrameworkElement
     static readonly Pen MajorGridPen = FrozenPen(Color.FromRgb(0x48, 0x48, 0x48), 1);
     static readonly Pen InputPen = FrozenPen(Color.FromRgb(0x99, 0x99, 0x99), 1);
     static readonly Pen OutputPen = FrozenPen(Colors.Orange, 1.3);
+    static readonly Brush ReferenceBrush = Frozen(Color.FromRgb(0x5C, 0xD6, 0x5C));
+    static readonly Pen ReferencePen = FrozenPen(Color.FromRgb(0x5C, 0xD6, 0x5C), 1);
     static readonly Pen CursorPen = FrozenPen(Color.FromRgb(0x77, 0x77, 0x77), 1);
     static readonly Typeface Font = new("Segoe UI");
 
     const double LeftMargin = 52, RightMargin = 16, TopMargin = 18, BottomMargin = 18;
 
-    Spectrum? _in, _out;
+    Spectrum? _in, _out, _ref;
     bool _dirty = true;
     double? _hoverX;
 
@@ -64,6 +69,7 @@ public sealed class SpectrumPlot : FrameworkElement
         if (!_dirty) return;
         _in = Input is { Length: > 1 } i ? SpectrumAnalyzer.Analyze(i, SampleRate) : null;
         _out = Output is { Length: > 1 } o ? SpectrumAnalyzer.Analyze(o, SampleRate) : null;
+        _ref = Reference is { Length: > 1 } r ? SpectrumAnalyzer.Analyze(r, SampleRate) : null;
         _dirty = false;
     }
 
@@ -118,14 +124,14 @@ public sealed class SpectrumPlot : FrameworkElement
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
         Recompute();
-        if (_in is null && _out is null)
+        if (_in is null && _out is null && _ref is null)
         {
             dc.DrawText(Text("Nothing to show yet.", LabelBrush, dpi), new Point(area.Left + 8, area.Top + 8));
             return;
         }
 
         // Top line: the loudest level shown, rounded up to 10 dB.
-        double peak = Math.Max(Peak(_in), Peak(_out));
+        double peak = Math.Max(Math.Max(Peak(_in), Peak(_out)), Peak(_ref));
         double topDb = Math.Ceiling(Spectrum.ToDb(peak) / 10) * 10;
         if (!double.IsFinite(topDb) || topDb < -150) topDb = 0;
         double YOf(double mag) => area.Top + Math.Clamp((topDb - Spectrum.ToDb(mag)) / RangeDb, 0, 1) * area.Height;
@@ -134,6 +140,7 @@ public sealed class SpectrumPlot : FrameworkElement
 
         dc.PushClip(new RectangleGeometry(area));
         DrawTrace(dc, area, _in, InputPen, YOf);
+        DrawTrace(dc, area, _ref, ReferencePen, YOf);
         DrawTrace(dc, area, _out, OutputPen, YOf);
         dc.Pop();
 
@@ -148,13 +155,16 @@ public sealed class SpectrumPlot : FrameworkElement
             if (_in is not null)
                 x += DrawText(dc, $"In {Db(LevelBetween(_in, lo, hi))}", InputBrush, new Point(x, 1), dpi) + 14;
             if (_out is not null)
-                DrawText(dc, $"Out {Db(LevelBetween(_out, lo, hi))}", OutputBrush, new Point(x, 1), dpi);
+                x += DrawText(dc, $"Out {Db(LevelBetween(_out, lo, hi))}", OutputBrush, new Point(x, 1), dpi) + 14;
+            if (_ref is not null)
+                DrawText(dc, $"A {Db(LevelBetween(_ref, lo, hi))}", ReferenceBrush, new Point(x, 1), dpi);
         }
         else
         {
             double x = area.Left + 6;
             if (_in is not null) x += DrawText(dc, "In", InputBrush, new Point(x, 1), dpi) + 14;
             if (_out is not null) x += DrawText(dc, "Out", OutputBrush, new Point(x, 1), dpi) + 14;
+            if (_ref is not null) x += DrawText(dc, "A", ReferenceBrush, new Point(x, 1), dpi) + 14;
             var hint = Text("dB re 1 V peak.   Hover to read a level.", LabelBrush, dpi, 10);
             if (area.Right - hint.Width > x + 16) dc.DrawText(hint, new Point(area.Right - hint.Width, 2));
         }

@@ -14,6 +14,7 @@ public sealed class WaveformPlot : FrameworkElement
 {
     public static readonly DependencyProperty InputProperty = Register(nameof(Input), typeof(double[]), null, resetView: true);
     public static readonly DependencyProperty OutputProperty = Register(nameof(Output), typeof(double[]), null, resetView: true);
+    public static readonly DependencyProperty ReferenceProperty = Register(nameof(Reference), typeof(double[]), null, resetView: true);
     public static readonly DependencyProperty SampleRateProperty = Register(nameof(SampleRate), typeof(int), 48_000, resetView: true);
     public static readonly DependencyProperty SameScaleProperty = Register(nameof(SameScale), typeof(bool), false, resetView: false);
 
@@ -24,6 +25,8 @@ public sealed class WaveformPlot : FrameworkElement
 
     public double[]? Input { get => (double[]?)GetValue(InputProperty); set => SetValue(InputProperty, value); }
     public double[]? Output { get => (double[]?)GetValue(OutputProperty); set => SetValue(OutputProperty, value); }
+    /// <summary>A/B compare: the output kept as A, drawn in green on the output's scale. Null for none.</summary>
+    public double[]? Reference { get => (double[]?)GetValue(ReferenceProperty); set => SetValue(ReferenceProperty, value); }
     public int SampleRate { get => (int)GetValue(SampleRateProperty); set => SetValue(SampleRateProperty, value); }
 
     /// <summary>False: each trace fills the height. True: both share one volts axis, so gain is visible.</summary>
@@ -37,6 +40,8 @@ public sealed class WaveformPlot : FrameworkElement
     static readonly Pen ZeroPen = FrozenPen(Color.FromRgb(0x50, 0x50, 0x50), 1);
     static readonly Pen InputPen = FrozenPen(Color.FromRgb(0x99, 0x99, 0x99), 1);
     static readonly Pen OutputPen = FrozenPen(Colors.Orange, 1.3);
+    static readonly Brush ReferenceBrush = Frozen(Color.FromRgb(0x5C, 0xD6, 0x5C));
+    static readonly Pen ReferencePen = FrozenPen(Color.FromRgb(0x5C, 0xD6, 0x5C), 1);
     static readonly Typeface Font = new("Segoe UI");
 
     const double LeftMargin = 52, RightMargin = 52, TopMargin = 18, BottomMargin = 18;
@@ -62,7 +67,7 @@ public sealed class WaveformPlot : FrameworkElement
     {
         get
         {
-            int n = Math.Max(Input?.Length ?? 0, Output?.Length ?? 0);
+            int n = Math.Max(Math.Max(Input?.Length ?? 0, Output?.Length ?? 0), Reference?.Length ?? 0);
             return n > 1 ? (n - 1) / (double)SampleRate : 0;
         }
     }
@@ -177,15 +182,18 @@ public sealed class WaveformPlot : FrameworkElement
 
         var (inMean, inPeak) = Level(Input);
         var (outMean, outPeak) = Level(Output);
+        var (refMean, refPeak) = Level(Reference);
         bool same = SameScale;
-        double shared = Math.Max(inPeak, outPeak);
+        double outSide = Math.Max(outPeak, refPeak);   // A and B always share a scale, so they compare
+        double shared = Math.Max(inPeak, outSide);
         double inScale = Math.Max(1e-12, same ? shared : inPeak);
-        double outScale = Math.Max(1e-12, same ? shared : outPeak);
+        double outScale = Math.Max(1e-12, same ? shared : outSide);
 
         DrawGrid(dc, area, dpi, inScale, outScale, same);
 
         dc.PushClip(new RectangleGeometry(area));
         DrawTrace(dc, area, Input, inMean, inScale, InputPen);
+        DrawTrace(dc, area, Reference, refMean, outScale, ReferencePen);
         DrawTrace(dc, area, Output, outMean, outScale, OutputPen);
         dc.Pop();
 
@@ -196,7 +204,12 @@ public sealed class WaveformPlot : FrameworkElement
         if (Output is { Length: > 0 })
         {
             string gain = inPeak > 1e-12 ? $"  ({20 * Math.Log10(outPeak / inPeak):+0.0;-0.0} dB)" : "";
-            x += DrawText(dc, $"Out  {Volts(outPeak)} peak{gain}", OutputBrush, new Point(x, 1), dpi);
+            x += DrawText(dc, $"Out  {Volts(outPeak)} peak{gain}", OutputBrush, new Point(x, 1), dpi) + 16;
+        }
+        if (Reference is { Length: > 0 })
+        {
+            string gain = inPeak > 1e-12 ? $"  ({20 * Math.Log10(refPeak / inPeak):+0.0;-0.0} dB)" : "";
+            x += DrawText(dc, $"A  {Volts(refPeak)} peak{gain}", ReferenceBrush, new Point(x, 1), dpi);
         }
         var hint = "Wheel: zoom   Drag: pan   Double-click: whole note";
         var ht = Text(hint, LabelBrush, dpi, 10);
@@ -224,7 +237,7 @@ public sealed class WaveformPlot : FrameworkElement
             dc.DrawLine(f == 0 ? ZeroPen : GridPen, new Point(area.Left, y), new Point(area.Right, y));
             var left = Text(Volts(f / 0.9 * inScale), same ? LabelBrush : InputBrush, dpi, 10);
             dc.DrawText(left, new Point(area.Left - left.Width - 4, y - left.Height / 2));
-            if (!same && Output is { Length: > 0 })
+            if (!same && (Output is { Length: > 0 } || Reference is { Length: > 0 }))
             {
                 var right = Text(Volts(f / 0.9 * outScale), OutputBrush, dpi, 10);
                 dc.DrawText(right, new Point(area.Right + 4, y - right.Height / 2));

@@ -22,6 +22,8 @@ public static class PartSymbols
         Diode => ("M-40,0 L-10,0 M10,0 L40,0 M10,-12 L10,12", "M-10,-12 L-10,12 L10,0 Z"),
         NpnTransistor => (BjtLines, "M25,30.4 L14.97,29.34 L19.83,21.76 Z"),          // arrow out of the emitter
         PnpTransistor => (BjtLines, "M5,17.6 L10.17,26.24 L15.03,18.66 Z"),           // arrow into the emitter
+        Jfet => ("M-4,-22 L-4,22 M-4,-14 L40,-14 L40,-40 M-4,14 L40,14 L40,40 M-40,0 L-4,0", "M-4,0 L-14,-5 L-14,5 Z"),   // arrow into the channel: N-channel
+        OpAmp => (OpAmpLines, ""),
         Battery => ("M0,-40 L0,-6 M-16,-6 L16,-6 M-8,6 L8,6 M0,6 L0,40 M18,-18 L26,-18 M22,-22 L22,-14", ""),
         Ground => ("M0,-20 L0,0 M-14,0 L14,0 M-9,6 L9,6 M-4,12 L4,12", ""),
         _ => ("M-40,0 L40,0 M-20,-14 L20,-14 L20,14 L-20,14 Z", ""),
@@ -34,7 +36,8 @@ public static class PartSymbols
     public static string HitArea(Component part) => part switch
     {
         Potentiometer => "M-28,-14 L28,-14 L28,14 L-28,14 Z M-8,-28 L8,-28 L8,-14 L-8,-14 Z",
-        Bjt => "M-18,-24 L24,-24 L24,24 L-18,24 Z",
+        Bjt or Jfet => "M-18,-24 L24,-24 L24,24 L-18,24 Z",
+        OpAmp => "M-26,-36 L30,0 L-26,36 Z",
         Battery => "M-20,-14 L20,-14 L20,14 L-20,14 Z",
         Ground => "M-16,-6 L16,-6 L16,16 L-16,16 Z",
         _ => "M-28,-14 L28,-14 L28,14 L-28,14 Z",
@@ -42,6 +45,10 @@ public static class PartSymbols
 
     const string ResistorLines = "M-40,0 L-24,0 L-20,-8 L-12,8 L-4,-8 L4,8 L12,-8 L20,8 L24,0 L40,0";
     const string BjtLines = "M-40,0 L-10,0 M-10,-16 L-10,16 M-10,-8 L40,-40 M-10,8 L40,40";
+
+    // Triangle with - above +, output on the right, V+ above and V- below. Leads stop at the triangle's edges.
+    const string OpAmpLines = "M-26,-36 L-26,36 L30,0 Z M-40,-20 L-26,-20 M-40,20 L-26,20 M30,0 L40,0 M0,-40 L0,-19 M0,40 L0,19 " +
+                              "M-21,-20 L-13,-20 M-21,20 L-13,20 M-17,16 L-17,24";
 
     /// <summary>
     /// Where the name and value go, relative to the centre, before rotation:
@@ -51,7 +58,8 @@ public static class PartSymbols
     {
         Ground => null,
         Battery => new Vector(-30, 0),
-        Bjt => new Vector(-30, -30),
+        Bjt or Jfet => new Vector(-30, -30),
+        OpAmp => new Vector(30, 32),
         _ => new Vector(0, 28),
     };
 

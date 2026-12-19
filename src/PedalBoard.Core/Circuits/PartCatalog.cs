@@ -7,8 +7,8 @@ public sealed record PartKind(string Name, string RefDesPrefix, Func<string, Com
 }
 
 /// <summary>
-/// The parts the canvas can place. Moving this list to JSON files comes with the part library
-/// (build plan step 8); until then it lives here, next to the part classes.
+/// The parts the canvas can place. Part numbers (2N3904, TL072...) live in the JSON part library;
+/// the kinds of part live here, next to the classes that write their SPICE lines.
 /// </summary>
 public static class PartCatalog
 {
@@ -21,6 +21,8 @@ public static class PartCatalog
         new("Diode", "D", name => new Diode(name, "1N4148")),
         new("NPN transistor", "Q", name => new NpnTransistor(name, "2N3904")),
         new("PNP transistor", "Q", name => new PnpTransistor(name, "2N3906")),
+        new("N-channel JFET", "Q", name => new Jfet(name, "J201")),
+        new("Op-amp", "U", name => new OpAmp(name, "TL072")),
         new("9 V battery", "BAT", name => new Battery(name, 9)),
         new("Ground", "GND", name => new Ground(name)),
     ];

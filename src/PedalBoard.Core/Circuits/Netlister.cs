@@ -15,7 +15,7 @@ public sealed class Netlist(
     IReadOnlyDictionary<Pin, string> netOf,
     IReadOnlyList<NetlistProblem> problems)
 {
-    /// <summary>Element lines followed by the .model lines they need. Not a whole deck: see <see cref="DeckWriter"/>.</summary>
+    /// <summary>Element lines followed by the .model lines and op-amp subcircuits they need. Not a whole deck: see <see cref="DeckWriter"/>.</summary>
     public IReadOnlyList<string> Lines { get; } = lines;
 
     /// <summary>The net name of every connected pin. Used later for the DC bias overlay.</summary>
@@ -94,7 +94,7 @@ public static class Netlister
         foreach (var partNumber in components.Select(c => c.ModelPartNumber).OfType<string>()
                      .Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (ModelLibrary.TryGet(partNumber, out var model)) lines.Add(model.ModelLine);
+            if (ModelLibrary.TryGet(partNumber, out var model)) lines.AddRange(model.ModelLines);
         }
 
         return new Netlist(lines, netOf, problems);

@@ -1,0 +1,6 @@
+{
+  "partNumber": "1N34A",
+  "kind": "Diode",
+  "description": "Germanium diode: lower forward drop (about 0.3 V), softer clipping.",
+  "model": "IS=2.6u N=1.3 RS=7 BV=60 IBV=15u CJO=0.8p M=0.33 VJ=0.3 TT=144n"
+}

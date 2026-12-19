@@ -66,6 +66,26 @@ public class NetlistSimulationTests
                 c.OutputPin = q.Collector;
                 break;
             }
+
+            case ModelKind.Njf:
+            {
+                var bat = c.Add(new Battery());
+                var j = c.Add(new Jfet("Q1", partNumber));
+                var rd = c.Add(new Resistor("RD", 10e3));
+                var rs = c.Add(new Resistor("RS", 1e3));
+                var rg = c.Add(new Resistor("RG", 1e6));
+                c.ConnectAll(r1.B, j.Gate, rg.A);
+                c.Connect(bat.Plus, rd.A);
+                c.Connect(rd.B, j.Drain);
+                c.Connect(j.Source, rs.A);
+                c.ConnectAll(gnd.Pin, rs.B, rg.B, bat.Minus);
+                c.OutputPin = j.Drain;
+                break;
+            }
+
+            case ModelKind.OpAmp:
+                OpAmpCircuits.NonInverting(c, r1, gnd, partNumber, gain: 11);
+                break;
         }
 
         var deck = DeckWriter.Build(partNumber, c, new Signal([new FreqDef(440, 0.1, 0)], 0.01));

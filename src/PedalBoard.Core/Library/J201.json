@@ -1,0 +1,6 @@
+{
+  "partNumber": "J201",
+  "kind": "Njf",
+  "description": "N-channel JFET with a low pinch-off (about -0.8 V), common in boosts and amp-like drives.",
+  "model": "VTO=-0.8 BETA=1.304m LAMBDA=2.25m RD=1 RS=1 IS=114.5f CGD=4.6p CGS=4.6p PB=1 FC=0.5"
+}

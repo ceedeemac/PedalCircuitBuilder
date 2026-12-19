@@ -1,7 +1,7 @@
 namespace PedalBoard.Core;
 
-// The first set of parts (build plan step 4). Pin offsets put each part's pins
-// on the grid; the canvas uses them in step 5. Op-amps arrive with subcircuit support.
+// The parts (build plan steps 4 and 8). Pin offsets put each part's pins
+// on the grid, where the canvas draws them. Part numbers come from the JSON part library.
 
 /// <summary>A part with two interchangeable pins and one value: resistor, capacitor, inductor.</summary>
 public abstract class TwoTerminal : Component
@@ -126,7 +126,9 @@ public abstract class Semiconductor(string refDes, string partNumber) : Componen
     {
         ModelKind.Diode => "diode",
         ModelKind.Npn => "NPN transistor",
-        _ => "PNP transistor",
+        ModelKind.Pnp => "PNP transistor",
+        ModelKind.Njf => "N-channel JFET",
+        _ => "op-amp",
     };
 }
 
@@ -181,6 +183,65 @@ public sealed class NpnTransistor(string refDes, string partNumber = "2N3904") :
 public sealed class PnpTransistor(string refDes, string partNumber = "2N3906") : Bjt(refDes, partNumber)
 {
     protected override ModelKind Kind => ModelKind.Pnp;
+}
+
+/// <summary>An N-channel JFET. Pins sit where a BJT's do: drain top right, gate left, source bottom right.</summary>
+public sealed class Jfet : Semiconductor
+{
+    public Jfet(string refDes, string partNumber = "J201") : base(refDes, partNumber)
+    {
+        Drain = AddPin("D", 2, -2);
+        Gate = AddPin("G", -2, 0);
+        Source = AddPin("S", 2, 2);
+    }
+
+    public Pin Drain { get; }
+    public Pin Gate { get; }
+    public Pin Source { get; }
+
+    public override string SpicePrefix => "J";
+    protected override ModelKind Kind => ModelKind.Njf;
+
+    public override IEnumerable<string> ToSpiceLines(Func<Pin, string> netOf) =>
+        [$"{SpiceName} {netOf(Drain)} {netOf(Gate)} {netOf(Source)} {ModelName}"];
+
+    // The channel conducts at DC. The gate junction leaks a little, as a BJT's base does,
+    // and in a pedal the gate always has a resistor to ground anyway.
+    public override IEnumerable<(Pin A, Pin B)> DcPaths => [(Drain, Source), (Gate, Source)];
+}
+
+/// <summary>
+/// One op-amp (half of a dual chip such as the TL072), written as a subcircuit.
+/// Inputs on the left (- above +), output on the right, supply pins top and bottom.
+/// The supply pins are wired like any other: V+ to the battery, V- to ground.
+/// </summary>
+public sealed class OpAmp : Semiconductor
+{
+    public OpAmp(string refDes, string partNumber = "TL072") : base(refDes, partNumber)
+    {
+        Inverting = AddPin("-", -2, -1);
+        NonInverting = AddPin("+", -2, 1);
+        Output = AddPin("OUT", 2, 0);
+        SupplyPlus = AddPin("V+", 0, -2);
+        SupplyMinus = AddPin("V-", 0, 2);
+    }
+
+    public Pin Inverting { get; }
+    public Pin NonInverting { get; }
+    public Pin Output { get; }
+    public Pin SupplyPlus { get; }
+    public Pin SupplyMinus { get; }
+
+    public override string SpicePrefix => "X";
+    protected override ModelKind Kind => ModelKind.OpAmp;
+
+    // Subcircuit pin order: in+, in-, V+, V-, out.
+    public override IEnumerable<string> ToSpiceLines(Func<Pin, string> netOf) =>
+        [$"{SpiceName} {netOf(NonInverting)} {netOf(Inverting)} {netOf(SupplyPlus)} {netOf(SupplyMinus)} {netOf(Output)} {ModelName}"];
+
+    // The output and supplies are tied together inside. The inputs are not: like a real
+    // op-amp's, each input needs its own DC path (a bias resistor), or the netlister says so.
+    public override IEnumerable<(Pin A, Pin B)> DcPaths => [(SupplyPlus, SupplyMinus), (Output, SupplyMinus)];
 }
 
 /// <summary>The pedal's power: a DC source, 9 V unless set otherwise. Its + net is named vcc.</summary>

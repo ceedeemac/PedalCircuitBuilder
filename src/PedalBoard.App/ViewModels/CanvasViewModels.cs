@@ -158,6 +158,7 @@ public partial class PartViewModel : ObservableObject
         _location = LocationOf(model.Position);
         foreach (var pin in model.Pins) Connectors.Add(new ConnectorViewModel(this, pin));
         _valueText = FormatValue();
+        ResetSweep();
     }
 
     public EditorViewModel Editor { get; }
@@ -175,6 +176,7 @@ public partial class PartViewModel : ObservableObject
                 (int)Math.Round((value.X + Half) / PartSymbols.Unit),
                 (int)Math.Round((value.Y + Half) / PartSymbols.Unit));
             foreach (var c in Connectors) c.RefreshAnchor();
+            Editor.NotifyEdited();   // a move changes the saved design, not the netlist
         }
     }
 
@@ -262,6 +264,8 @@ public partial class PartViewModel : ObservableObject
         Diode => "Diode",
         NpnTransistor => "NPN transistor",
         PnpTransistor => "PNP transistor",
+        Jfet => "N-channel JFET",
+        OpAmp => "Op-amp",
         Battery => "Battery",
         Ground => "Ground",
         _ => Model.GetType().Name,
@@ -309,15 +313,62 @@ public partial class PartViewModel : ObservableObject
                 return;
             }
             ValueError = "";
-            switch (Model)
-            {
-                case TwoTerminal t: t.Value = v; break;
-                case Potentiometer p: p.Value = v; break;
-                case Battery b: b.Volts = v; break;
-            }
-            OnPropertyChanged(nameof(ValueLabel));
-            Editor.NotifyChanged();
+            SetModelValue(v);
+            if (!_sliding) ResetSweep();   // typing a value re-centres the slider on it
         }
+    }
+
+    void SetModelValue(double v)
+    {
+        switch (Model)
+        {
+            case TwoTerminal t: t.Value = v; break;
+            case Potentiometer p: p.Value = v; break;
+            case Battery b: b.Volts = v; break;
+        }
+        OnPropertyChanged(nameof(ValueLabel));
+        Editor.NotifyChanged();
+    }
+
+    // ----- Value slider: standard (E12) values from a tenth to ten times the value -----
+
+    IReadOnlyList<double> _sweep = [];
+    int _sweepIndex;
+    bool _sliding;
+
+    /// <summary>Resistors, capacitors, inductors and pots get a slider. A battery's voltage doesn't.</summary>
+    public bool HasSweep => Model is TwoTerminal or Potentiometer;
+
+    public int SweepMaximum => Math.Max(0, _sweep.Count - 1);
+
+    /// <summary>Where the slider is in the list of standard values.</summary>
+    public int SweepIndex
+    {
+        get => _sweepIndex;
+        set
+        {
+            value = Math.Clamp(value, 0, SweepMaximum);
+            if (!SetProperty(ref _sweepIndex, value) || _sweep.Count == 0) return;
+            _sliding = true;
+            try { ValueText = SpiceValue.Format(_sweep[value]); }
+            finally { _sliding = false; }
+            OnPropertyChanged(nameof(SweepRangeText));
+        }
+    }
+
+    public string SweepRangeText => _sweep.Count == 0 ? ""
+        : $"{SpiceValue.Format(_sweep[0])} to {SpiceValue.Format(_sweep[^1])} in standard steps";
+
+    void ResetSweep()
+    {
+        if (!HasSweep) return;
+        double v = Model switch { TwoTerminal t => t.Value, Potentiometer p => p.Value, _ => 0 };
+        if (!double.IsFinite(v) || v <= 0) return;
+        _sweep = PreferredValues.SweepAround(v);
+        _sweepIndex = PreferredValues.IndexOf(_sweep, v);
+        OnPropertyChanged(nameof(SweepMaximum));
+        OnPropertyChanged(nameof(SweepIndex));
+        OnPropertyChanged(nameof(SweepRangeText));
     }
 
     string FormatValue() => Model switch
@@ -335,8 +386,14 @@ public partial class PartViewModel : ObservableObject
         Diode => ModelsOf(ModelKind.Diode),
         NpnTransistor => ModelsOf(ModelKind.Npn),
         PnpTransistor => ModelsOf(ModelKind.Pnp),
+        Jfet => ModelsOf(ModelKind.Njf),
+        OpAmp => ModelsOf(ModelKind.OpAmp),
         _ => [],
     };
+
+    /// <summary>What the selected part number is, from its library file, for the property panel.</summary>
+    public string PartDescription =>
+        Model is Semiconductor s && ModelLibrary.TryGet(s.PartNumber, out var m) ? m.Description : "";
 
     static IReadOnlyList<string> ModelsOf(ModelKind kind) =>
         ModelLibrary.OfKind(kind).Select(m => m.PartNumber).Order().ToList();
@@ -350,6 +407,7 @@ public partial class PartViewModel : ObservableObject
             s.PartNumber = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ValueLabel));
+            OnPropertyChanged(nameof(PartDescription));
             Editor.NotifyChanged();
         }
     }
@@ -380,12 +438,154 @@ public partial class PartViewModel : ObservableObject
     }
 }
 
-/// <summary>A wire between two pins.</summary>
-public class WireViewModel(Wire model, ConnectorViewModel source, ConnectorViewModel target)
+/// <summary>
+/// A wire between two pins. With no bends Nodify draws it, in right angles. With bends it runs
+/// from the source pin through each bend to the target pin, in right angles, drawn by <see cref="Route"/>.
+/// </summary>
+public partial class WireViewModel : ObservableObject
 {
-    public Wire Model { get; } = model;
-    public ConnectorViewModel Source { get; } = source;
-    public ConnectorViewModel Target { get; } = target;
+    public WireViewModel(EditorViewModel editor, Wire model, ConnectorViewModel source, ConnectorViewModel target)
+    {
+        Editor = editor;
+        Model = model;
+        Source = source;
+        Target = target;
+        source.PropertyChanged += OnEndChanged;
+        target.PropertyChanged += OnEndChanged;
+        RebuildBends();
+    }
+
+    public EditorViewModel Editor { get; }
+    public Wire Model { get; }
+    public ConnectorViewModel Source { get; }
+    public ConnectorViewModel Target { get; }
+
+    public ObservableCollection<BendViewModel> Bends { get; } = [];
+
+    public bool HasBends => Bends.Count > 0;
+    public bool HasNoBends => Bends.Count == 0;
+
+    void OnEndChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ConnectorViewModel.Anchor) or nameof(ConnectorViewModel.Side))
+            OnPropertyChanged(nameof(Route));
+    }
+
+    /// <summary>Stops following the pins, once the wire is off the canvas.</summary>
+    internal void Detach()
+    {
+        Source.PropertyChanged -= OnEndChanged;
+        Target.PropertyChanged -= OnEndChanged;
+    }
+
+    /// <summary>Makes the bend handles match the model's bends.</summary>
+    internal void RebuildBends()
+    {
+        Bends.Clear();
+        for (int i = 0; i < Model.Bends.Count; i++) Bends.Add(new BendViewModel(this, i));
+        OnPropertyChanged(nameof(HasBends));
+        OnPropertyChanged(nameof(HasNoBends));
+        OnPropertyChanged(nameof(Route));
+    }
+
+    internal void RefreshRoute() => OnPropertyChanged(nameof(Route));
+
+    static bool IsHorizontal(string side) => side is "Left" or "Right";
+
+    /// <summary>The corner points the wire passes through, in canvas coordinates: pin, corners and bends, pin.</summary>
+    public IReadOnlyList<Point> RoutePoints()
+    {
+        var stops = new List<Point> { Source.Anchor };
+        stops.AddRange(Model.Bends.Select(BendViewModel.LocationOf));
+        stops.Add(Target.Anchor);
+
+        var points = new List<Point> { stops[0] };
+        for (int i = 0; i < stops.Count - 1; i++)
+        {
+            var a = stops[i];
+            var b = stops[i + 1];
+            // Leave the source pin the way it faces and arrive at the target pin the way it faces.
+            // Between bends, go across first.
+            bool acrossFirst = i == 0 ? IsHorizontal(Source.Side)
+                : i == stops.Count - 2 ? !IsHorizontal(Target.Side)
+                : true;
+            points.Add(acrossFirst ? new Point(b.X, a.Y) : new Point(a.X, b.Y));
+            points.Add(b);
+        }
+        return points;
+    }
+
+    /// <summary>The wire's path through its bends. Only drawn when it has bends.</summary>
+    public Geometry Route
+    {
+        get
+        {
+            if (Model.Bends.Count == 0) return Geometry.Empty;
+            var pts = RoutePoints();
+            var geo = new StreamGeometry();
+            using (var ctx = geo.Open())
+            {
+                ctx.BeginFigure(pts[0], false, false);
+                ctx.PolyLineTo(pts.Skip(1).ToList(), true, true);
+            }
+            geo.Freeze();
+            return geo;
+        }
+    }
+
+    /// <summary>
+    /// Where a new bend clicked at <paramref name="p"/> goes in the bend list: between the two
+    /// stops whose stretch of wire passes nearest the click.
+    /// </summary>
+    public int IndexForNewBend(Point p)
+    {
+        var pts = RoutePoints();
+        int best = 0;
+        double bestDistance = double.MaxValue;
+        // Each stretch between stops is two segments: points 2i..2i+1 and 2i+1..2i+2.
+        for (int i = 0; 2 * i + 2 < pts.Count; i++)
+        {
+            double d = Math.Min(Distance(p, pts[2 * i], pts[2 * i + 1]), Distance(p, pts[2 * i + 1], pts[2 * i + 2]));
+            if (d < bestDistance) { bestDistance = d; best = i; }
+        }
+        return best;
+    }
+
+    static double Distance(Point p, Point a, Point b)
+    {
+        var ab = b - a;
+        double len2 = ab.LengthSquared;
+        double t = len2 == 0 ? 0 : Math.Clamp(Vector.Multiply(p - a, ab) / len2, 0, 1);
+        return (p - (a + t * ab)).Length;
+    }
+
+    /// <summary>Nodify's split gesture (double-click) on a wire with no bends, or a double-click on a bent wire.</summary>
+    [RelayCommand]
+    void AddBend(Point canvasPoint) => Editor.AddBend(this, canvasPoint);
+}
+
+/// <summary>One bend of a wire: a small handle that can be dragged, or double-clicked to remove.</summary>
+public partial class BendViewModel(WireViewModel wire, int index) : ObservableObject
+{
+    public const double HandleSize = 8;
+
+    public WireViewModel Wire { get; } = wire;
+    public int Index { get; } = index;
+
+    public GridPoint Point => Wire.Model.Bends[Index];
+
+    public static Point LocationOf(GridPoint g) => new(g.X * PartSymbols.Unit, g.Y * PartSymbols.Unit);
+
+    /// <summary>Top left of the handle, centred on the bend.</summary>
+    public double Left => LocationOf(Point).X - HandleSize / 2;
+    public double Top => LocationOf(Point).Y - HandleSize / 2;
+
+    internal void Refresh()
+    {
+        OnPropertyChanged(nameof(Point));
+        OnPropertyChanged(nameof(Left));
+        OnPropertyChanged(nameof(Top));
+    }
 }
 
 /// <summary>The canvas: the circuit being drawn, and every edit to it.</summary>
@@ -398,7 +598,30 @@ public partial class EditorViewModel : ObservableObject
     /// <summary>Raised after any edit that can change the netlist, so the app can tell when the last run is out of date.</summary>
     public event EventHandler? Changed;
 
-    internal void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
+    internal void NotifyChanged()
+    {
+        Changed?.Invoke(this, EventArgs.Empty);
+        Edited?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Raised after any edit that changes the saved design, including moves and wire bends,
+    /// which don't change the netlist. Undo and the unsaved-changes mark follow this.
+    /// </summary>
+    public event EventHandler? Edited;
+
+    internal void NotifyEdited() => Edited?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>True while parts or a wire bend are being dragged, so a whole drag becomes one undo step.</summary>
+    [ObservableProperty] bool _isDragging;
+
+    partial void OnIsDraggingChanged(bool value)
+    {
+        if (!value) NotifyEdited();   // the drag is over: now it counts
+    }
+
+    [RelayCommand] void ItemsDragStarted() => IsDragging = true;
+    [RelayCommand] void ItemsDragCompleted() => IsDragging = false;
 
     /// <summary>The part the property panel shows: the selected part, if exactly one is selected.</summary>
     [ObservableProperty]
@@ -412,6 +635,7 @@ public partial class EditorViewModel : ObservableObject
     public void Load(Circuit circuit)
     {
         Circuit = circuit;
+        foreach (var w in Wires) w.Detach();
         Wires.Clear();
         Parts.Clear();
         SelectedPart = null;
@@ -424,7 +648,7 @@ public partial class EditorViewModel : ObservableObject
             foreach (var c in part.Connectors) connectors[c.Pin] = c;
         }
         foreach (var wire in circuit.Wires)
-            Wires.Add(new WireViewModel(wire, connectors[wire.From], connectors[wire.To]));
+            Wires.Add(new WireViewModel(this, wire, connectors[wire.From], connectors[wire.To]));
 
         RefreshConnections();
         RefreshMarks();
@@ -447,7 +671,9 @@ public partial class EditorViewModel : ObservableObject
     [RelayCommand]
     void RotateSelected()
     {
-        foreach (var p in Parts.Where(p => p.IsSelected)) p.Rotate();
+        var turned = Parts.Where(p => p.IsSelected).ToList();
+        foreach (var p in turned) p.Rotate();
+        if (turned.Count > 0) NotifyEdited();
     }
 
     [RelayCommand]
@@ -456,7 +682,7 @@ public partial class EditorViewModel : ObservableObject
         foreach (var part in Parts.Where(p => p.IsSelected).ToList())
         {
             var gone = Circuit.Remove(part.Model);
-            foreach (var w in Wires.Where(w => gone.Contains(w.Model)).ToList()) Wires.Remove(w);
+            foreach (var w in Wires.Where(w => gone.Contains(w.Model)).ToList()) RemoveWireView(w);
             Parts.Remove(part);
         }
         RefreshConnections();
@@ -477,7 +703,7 @@ public partial class EditorViewModel : ObservableObject
         if (a == b) return;
         if (Wires.Any(w => (w.Source == a && w.Target == b) || (w.Source == b && w.Target == a))) return;
 
-        Wires.Add(new WireViewModel(Circuit.Connect(a.Pin, b.Pin), a, b));
+        Wires.Add(new WireViewModel(this, Circuit.Connect(a.Pin, b.Pin), a, b));
         a.IsConnected = b.IsConnected = true;
         NotifyChanged();
     }
@@ -487,7 +713,7 @@ public partial class EditorViewModel : ObservableObject
     {
         if (wire is null) return;
         Circuit.Disconnect(wire.Model);
-        Wires.Remove(wire);
+        RemoveWireView(wire);
         RefreshConnections();
         NotifyChanged();
     }
@@ -500,10 +726,60 @@ public partial class EditorViewModel : ObservableObject
         foreach (var w in Wires.Where(w => w.Source == pin || w.Target == pin).ToList())
         {
             Circuit.Disconnect(w.Model);
-            Wires.Remove(w);
+            RemoveWireView(w);
         }
         RefreshConnections();
         NotifyChanged();
+    }
+
+    void RemoveWireView(WireViewModel w)
+    {
+        w.Detach();
+        Wires.Remove(w);
+    }
+
+    // ----- Wire bends -----
+
+    static GridPoint Snap(Point p) =>
+        new((int)Math.Round(p.X / PartSymbols.Unit), (int)Math.Round(p.Y / PartSymbols.Unit));
+
+    /// <summary>Adds a bend at the grid point nearest <paramref name="canvasPoint"/>, in the stretch of wire nearest it.</summary>
+    public void AddBend(WireViewModel wire, Point canvasPoint)
+    {
+        var g = Snap(canvasPoint);
+        if (wire.Model.Bends.Contains(g)) return;
+        wire.Model.Bends.Insert(wire.IndexForNewBend(canvasPoint), g);
+        wire.RebuildBends();
+        NotifyEdited();
+    }
+
+    /// <summary>Moves a bend to the grid point nearest <paramref name="canvasPoint"/>, while it's dragged.</summary>
+    public void MoveBend(BendViewModel bend, Point canvasPoint)
+    {
+        var g = Snap(canvasPoint);
+        if (bend.Point == g) return;
+        bend.Wire.Model.Bends[bend.Index] = g;
+        bend.Refresh();
+        bend.Wire.RefreshRoute();
+        if (!IsDragging) NotifyEdited();
+    }
+
+    public void RemoveBend(BendViewModel bend)
+    {
+        bend.Wire.Model.Bends.RemoveAt(bend.Index);
+        bend.Wire.RebuildBends();
+        NotifyEdited();
+    }
+
+    // ----- Selection, kept across undo by each part's place in the list -----
+
+    public IReadOnlyList<int> SelectedIndices() =>
+        Parts.Select((p, i) => (p, i)).Where(x => x.p.IsSelected).Select(x => x.i).ToList();
+
+    public void Select(IEnumerable<int> indices)
+    {
+        foreach (var i in indices)
+            if (i >= 0 && i < Parts.Count) Parts[i].IsSelected = true;
     }
 
     public void MarkInput(ConnectorViewModel pin)

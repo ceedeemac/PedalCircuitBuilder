@@ -68,6 +68,53 @@ public partial class MainWindow : Window
 
     void WholeNote_Click(object sender, RoutedEventArgs e) => Plot.ShowAll();
 
+    /// <summary>Closing with unsaved changes asks whether to save them first.</summary>
+    void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (DataContext is MainViewModel vm && !vm.ConfirmDiscard()) e.Cancel = true;
+    }
+
+    // ----- Wire bends -----
+
+    /// <summary>On a wire with bends: Alt+click deletes it, double-click adds a bend where it was clicked.</summary>
+    void BentWire_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: WireViewModel wire } path) return;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+        {
+            Editor.RemoveWireCommand.Execute(wire);
+            e.Handled = true;
+        }
+        else if (e.ClickCount == 2)
+        {
+            // The path sits at the canvas origin, so a point on it is a point on the canvas.
+            Editor.AddBend(wire, e.GetPosition(path));
+            e.Handled = true;
+        }
+    }
+
+    void Bend_DragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e) =>
+        Editor.IsDragging = true;
+
+    void Bend_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not BendViewModel bend) return;
+        // A Thumb reports how far the pointer is from where it grabbed the handle, measured from
+        // where the handle is now. The handle only moves when the bend snaps to the next grid point.
+        Editor.MoveBend(bend, BendViewModel.LocationOf(bend.Point) + new Vector(e.HorizontalChange, e.VerticalChange));
+    }
+
+    void Bend_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e) =>
+        Editor.IsDragging = false;
+
+    /// <summary>Double-click a bend to remove it.</summary>
+    void Bend_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2 || ((FrameworkElement)sender).DataContext is not BendViewModel bend) return;
+        Editor.RemoveBend(bend);
+        e.Handled = true;
+    }
+
     void Canvas_DragOver(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(typeof(PartKind)) ? DragDropEffects.Copy : DragDropEffects.None;

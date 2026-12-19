@@ -1,0 +1,6 @@
+{
+  "partNumber": "2N3906",
+  "kind": "Pnp",
+  "description": "General-purpose small-signal PNP.",
+  "model": "IS=1.41f BF=180.7 VAF=18.7 NE=1.5 IKF=80m BR=4.977 NC=2 RB=10 RC=2.5 CJE=8.063p MJE=0.3677 CJC=9.728p MJC=0.5776 TF=179.3p TR=33.42n"
+}

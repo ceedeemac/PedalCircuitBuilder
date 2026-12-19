@@ -13,7 +13,11 @@ public partial class App : Application
     {
         base.OnStartup(e);
         var vm = new MainViewModel(NgSpiceEngine.Instance, _audio);
-        vm.LoadDemo();
+        // A .pedal file named on the command line (such as one double-clicked in Explorer) opens; otherwise a demo.
+        if (e.Args.FirstOrDefault(a => a.EndsWith(Core.DesignFile.Extension, StringComparison.OrdinalIgnoreCase)) is { } path)
+            vm.OpenFile(path);
+        else
+            vm.LoadDemo();
         var window = new MainWindow { DataContext = vm };
         window.Show();
     }

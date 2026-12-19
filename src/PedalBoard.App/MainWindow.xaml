@@ -5,8 +5,8 @@
         xmlns:core="clr-namespace:PedalBoard.Core;assembly=PedalBoard.Core"
         xmlns:vm="clr-namespace:PedalBoard.App.ViewModels"
         xmlns:controls="clr-namespace:PedalBoard.App.Controls"
-        Title="The Pedal Board Builder" Width="1400" Height="900"
-        Background="#1E1E1E" Foreground="#DDD">
+        Title="{Binding WindowTitle}" Width="1400" Height="900"
+        Background="#1E1E1E" Foreground="#DDD" Closing="Window_Closing">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <SolidColorBrush x:Key="WireBrush" Color="#6CF" />
@@ -40,23 +40,54 @@
         </Style>
     </Window.Resources>
 
+    <Window.InputBindings>
+        <KeyBinding Gesture="Ctrl+N" Command="{Binding NewDesignCommand}" />
+        <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenCommand}" />
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveFileCommand}" />
+        <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+        <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+Z" Command="{Binding RedoCommand}" />
+    </Window.InputBindings>
+
     <DockPanel>
         <!-- Toolbar -->
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8">
-            <TextBlock Text="Demo:" VerticalAlignment="Center" Margin="0,0,6,0" />
-            <ComboBox Width="200" ItemsSource="{Binding Demos}" SelectedItem="{Binding SelectedDemo}" />
+        <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,8,8,4">
+            <WrapPanel.Resources>
+                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                    <Setter Property="Margin" Value="2,0" />
+                    <Setter Property="Padding" Value="9,3" />
+                </Style>
+                <Style TargetType="CheckBox">
+                    <Setter Property="Foreground" Value="#DDD" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Margin" Value="6,0" />
+                </Style>
+            </WrapPanel.Resources>
+            <Button Content="New" Command="{Binding NewDesignCommand}" ToolTip="Start a new design on an empty canvas (Ctrl+N). The note stays." />
+            <Button Content="Open..." Command="{Binding OpenCommand}" ToolTip="Open a .pedal design (Ctrl+O)" />
+            <Button Content="Save" Command="{Binding SaveFileCommand}" ToolTip="Save the design (Ctrl+S)" />
+            <Button Content="Save As..." Command="{Binding SaveAsCommand}" ToolTip="Save the design under a new name" />
+            <Separator Margin="6,0" />
+            <Button Content="Undo" Command="{Binding UndoCommand}" ToolTip="Undo the last change (Ctrl+Z)" />
+            <Button Content="Redo" Command="{Binding RedoCommand}" ToolTip="Redo (Ctrl+Y)" />
+            <Separator Margin="6,0" />
+            <ComboBox Width="180" ItemsSource="{Binding Demos}" SelectedItem="{Binding SelectedDemo}" VerticalAlignment="Center"
+                      ToolTip="A demo circuit to load" />
             <Button Content="Load demo" Command="{Binding LoadDemoCommand}" />
-            <Button Content="Clear canvas" Command="{Binding ClearCanvasCommand}" />
-            <Separator Margin="8,0" />
-            <Button Content="Run" Command="{Binding RunCommand}" />
+            <Separator Margin="6,0" />
+            <Button Content="Run" Command="{Binding RunCommand}" FontWeight="Bold" />
+            <CheckBox Content="Auto-run" IsChecked="{Binding AutoRun}"
+                      ToolTip="Run by itself half a second after each change to the circuit or the note" />
+            <CheckBox Content="Play after run" IsChecked="{Binding PlayAfterRun}" Margin="0,0,6,0"
+                      ToolTip="Play the output as soon as each run finishes" />
             <Button Content="Play Input" Command="{Binding PlayInputCommand}" />
             <Button Content="Play Output" Command="{Binding PlayOutputCommand}" />
             <Button Content="Stop" Command="{Binding StopCommand}" />
             <Button Content="Save WAV..." Command="{Binding SaveWavCommand}" />
-            <Separator Margin="8,0" />
-            <CheckBox Content="Show DC bias" IsChecked="{Binding Editor.ShowBias}" Foreground="#DDD" VerticalAlignment="Center"
+            <Separator Margin="6,0" />
+            <CheckBox Content="Show DC bias" IsChecked="{Binding Editor.ShowBias}"
                       ToolTip="After a run, show each node's DC voltage on the canvas" />
-        </StackPanel>
+        </WrapPanel>
 
         <!-- Status bar -->
         <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Margin="8,4" />
@@ -145,14 +176,22 @@
                                         ToolTip="Zoom out to show the whole note (same as double-clicking the plot)" />
                                 <CheckBox Content="Same scale (shows gain)" IsChecked="{Binding SameScale}" Foreground="#DDD"
                                           VerticalAlignment="Center" />
+                                <Separator Margin="10,0" />
+                                <TextBlock Text="A/B:" VerticalAlignment="Center" Foreground="#5CD65C" Margin="0,0,4,0" />
+                                <Button Content="Keep as A" Command="{Binding KeepAsACommand}" Margin="0,0,4,0" Padding="8,1"
+                                        ToolTip="Keep this output as A (green), to compare with the next runs" />
+                                <Button Content="Play A" Command="{Binding PlayACommand}" Margin="0,0,4,0" Padding="8,1" />
+                                <Button Content="Clear A" Command="{Binding ClearACommand}" Margin="0" Padding="8,1" />
                             </StackPanel>
                             <controls:WaveformPlot x:Name="Plot" Input="{Binding InputWave}" Output="{Binding OutputWave}"
+                                                   Reference="{Binding ReferenceWave}"
                                                    SampleRate="{Binding SampleRate, Mode=OneTime}" SameScale="{Binding SameScale}"
                                                    ToolTip="Mouse wheel zooms, drag pans, double-click shows the whole note." />
                         </DockPanel>
                     </TabItem>
                     <TabItem Header="Spectrum">
                         <controls:SpectrumPlot Input="{Binding InputWave}" Output="{Binding OutputWave}" Margin="0,4,0,0"
+                                               Reference="{Binding ReferenceWave}"
                                                SampleRate="{Binding SampleRate, Mode=OneTime}" />
                     </TabItem>
                 </TabControl>
@@ -225,7 +264,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Foreground="#999" FontSize="11"
-                           Text="Drag from pin to pin to wire. R rotates, Delete removes. Right-click a pin to mark it IN or OUT. Alt+click a wire to delete it." />
+                           Text="Drag from pin to pin to wire. R rotates, Delete removes. Right-click a pin to mark it IN or OUT. Alt+click a wire to delete it. Double-click a wire to bend it; drag a bend to move it, double-click it to remove it." />
             </StackPanel>
         </GroupBox>
 
@@ -248,11 +287,18 @@
                         <TextBox Text="{Binding ValueText, UpdateSourceTrigger=PropertyChanged, Delay=300}" />
                         <TextBlock Text="{Binding ValueError}" Foreground="#F77" TextWrapping="Wrap" FontSize="11" />
                         <TextBlock Text="Examples: 4k7, 100n, 2.2u, 1M" Foreground="#888" FontSize="11" />
+                        <StackPanel Visibility="{Binding HasSweep, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                            <Slider Minimum="0" Maximum="{Binding SweepMaximum}" Value="{Binding SweepIndex}"
+                                    SmallChange="1" LargeChange="3" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ToolTip="Steps through standard values. Turn on Auto-run to hear each one." />
+                            <TextBlock Text="{Binding SweepRangeText}" Foreground="#888" FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Visibility="{Binding HasPartNumber, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="Part number" Style="{StaticResource FieldLabel}" />
                         <ComboBox ItemsSource="{Binding PartNumbers}" SelectedItem="{Binding PartNumber}" />
+                        <TextBlock Text="{Binding PartDescription}" Foreground="#999" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>
 
                     <StackPanel Visibility="{Binding HasWiper, Converter={StaticResource BoolToVis}}">
@@ -273,6 +319,8 @@
                              ConnectionCompletedCommand="{Binding ConnectCommand}"
                              RemoveConnectionCommand="{Binding RemoveWireCommand}"
                              DisconnectConnectorCommand="{Binding DisconnectPinCommand}"
+                             ItemsDragStartedCommand="{Binding ItemsDragStartedCommand}"
+                             ItemsDragCompletedCommand="{Binding ItemsDragCompletedCommand}"
                              AllowDrop="True" DragOver="Canvas_DragOver" Drop="Canvas_Drop"
                              PreviewKeyDown="Canvas_PreviewKeyDown">
             <nodify:NodifyEditor.Background>
@@ -432,12 +480,58 @@
 
             <nodify:NodifyEditor.ConnectionTemplate>
                 <DataTemplate DataType="{x:Type vm:WireViewModel}">
-                    <nodify:StepConnection Source="{Binding Source.Anchor}" Target="{Binding Target.Anchor}"
-                                           SourcePosition="{Binding Source.Side}" TargetPosition="{Binding Target.Side}"
-                                           SourceOffset="0,0" TargetOffset="0,0" SourceOffsetMode="None" TargetOffsetMode="None"
-                                           ArrowEnds="None" Spacing="0"
-                                           Stroke="{StaticResource WireBrush}" StrokeThickness="2"
-                                           ToolTip="Alt+click to delete this wire" />
+                    <!-- Zero-size canvas at the canvas origin: everything inside is drawn in canvas coordinates. -->
+                    <Canvas>
+                        <!-- No bends: Nodify draws the wire. Its split gesture (double-click) adds a bend. -->
+                        <nodify:StepConnection Source="{Binding Source.Anchor}" Target="{Binding Target.Anchor}"
+                                               SourcePosition="{Binding Source.Side}" TargetPosition="{Binding Target.Side}"
+                                               SourceOffset="0,0" TargetOffset="0,0" SourceOffsetMode="None" TargetOffsetMode="None"
+                                               ArrowEnds="None" Spacing="0"
+                                               Stroke="{StaticResource WireBrush}" StrokeThickness="2"
+                                               SplitCommand="{Binding AddBendCommand}"
+                                               Visibility="{Binding HasNoBends, Converter={StaticResource BoolToVis}}"
+                                               ToolTip="Alt+click to delete this wire. Double-click to add a bend." />
+                        <!-- With bends: drawn through them. A wide transparent stroke makes it easy to hit. -->
+                        <Path Data="{Binding Route}" Stroke="Transparent" StrokeThickness="9"
+                              Visibility="{Binding HasBends, Converter={StaticResource BoolToVis}}"
+                              MouseLeftButtonDown="BentWire_MouseLeftButtonDown"
+                              ToolTip="Alt+click to delete this wire. Double-click to add a bend." />
+                        <Path Data="{Binding Route}" Stroke="{StaticResource WireBrush}" StrokeThickness="2"
+                              StrokeLineJoin="Miter" IsHitTestVisible="False"
+                              Visibility="{Binding HasBends, Converter={StaticResource BoolToVis}}" />
+                        <ItemsControl ItemsSource="{Binding Bends}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <Canvas />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                                    <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:BendViewModel}">
+                                    <Thumb Width="8" Height="8" Cursor="SizeAll"
+                                           ToolTip="Drag to move this bend. Double-click to remove it."
+                                           DragStarted="Bend_DragStarted" DragDelta="Bend_DragDelta" DragCompleted="Bend_DragCompleted"
+                                           PreviewMouseLeftButtonDown="Bend_PreviewMouseLeftButtonDown">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Rectangle x:Name="Box" Fill="#1E1E1E" Stroke="{StaticResource WireBrush}" StrokeThickness="1.5" />
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Box" Property="Fill" Value="White" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Canvas>
                 </DataTemplate>
             </nodify:NodifyEditor.ConnectionTemplate>
         </nodify:NodifyEditor>

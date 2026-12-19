@@ -15,7 +15,7 @@ Tests: *Test > Run All Tests* in Visual Studio, or `dotnet test` from this folde
 
 | Project | What it holds |
 |---|---|
-| `src/PedalBoard.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `SignalRules`, `SignalPresets`, `SignalSynth`, `Netlister`, `DeckWriter`, `SpectrumAnalyzer` (MathNet FFT), `BiasCheck`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
+| `src/PedalBoard.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `SignalRules`, `SignalPresets`, `SignalSynth`, `Netlister`, `DeckWriter`, `SpectrumAnalyzer` (MathNet FFT), `BiasCheck`, `DesignFile` (.pedal save and open), `UndoHistory`, `PreferredValues` (E12), the JSON part library in `Library/`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
 | `src/PedalBoard.Spice` | `NgSpiceEngine`: P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output. |
 | `src/PedalBoard.Audio` | `AudioPlayer` (NAudio playback and WAV export). |
 | `src/PedalBoard.App` | WPF app: Nodify canvas with schematic parts, parts palette, property panel, toolbar, freqDef editor, zoomable waveform plot, deck and log tabs. |
@@ -24,7 +24,7 @@ Tests: *Test > Run All Tests* in Visual Studio, or `dotnet test` from this folde
 ## Where the build plan stands
 
 Done: step 1 (set up), step 2 (hello ngspice), step 3 (hear it), step 4 (component
-model and netlister), step 5 (canvas) and step 6 (full loop). Circuits are parts and wires
+model and netlister), step 5 (canvas), step 6 (full loop), step 7 (analysis) and step 8 (polish). Circuits are parts and wires
 (`src/PedalBoard.Core/Circuits`): `Netlister` turns a `Circuit` into SPICE lines and
 reports wiring problems in plain words before ngspice sees them.
 
@@ -48,7 +48,24 @@ puts each net's DC voltage on the canvas (grey when out of date, and in every pi
 The bias check flags a transistor that is cut off (Vbe under 0.5 V) or saturated (Vce under
 0.3 V): it turns amber, and the Bias check tab says why and what to change.
 
-Next: step 8, polish (save and open, undo and redo, part library growth, auto-run, A/B compare).
+Step 8 added the rest of the editing loop. New, Open, Save and Save As keep designs in readable
+JSON `.pedal` files (parts, wires and their bends, IN and OUT marks, the partials and the note
+length); the title shows a * for unsaved changes, and the app asks before losing them. Undo and
+redo (Ctrl+Z, Ctrl+Y) cover every edit, including the partials: each step is a snapshot of the
+design in the same format as a saved file, and a whole drag is one step. Double-click a wire to
+add a bend, drag a bend to move it, double-click it to remove it. Auto-run runs half a second
+after each change, and Play after run plays each result. Resistors, capacitors, inductors and
+pots get a slider that steps through standard E12 values from a tenth to ten times the value.
+Keep as A stores a result as A, drawn in green on both plots, with Play A beside Play Output.
+
+Part numbers live in `src/PedalBoard.Core/Library`, one JSON file each, copied next to the app as
+`library\`: add a file to add a part number. New parts: an N-channel JFET (J201) and an op-amp
+(TL072 and JRC4558 as subcircuits, one amplifier per part, with V+ and V- pins to wire to the
+battery and ground), plus the 2N2222 and a red LED. The TL072 is Texas Instruments's macromodel;
+the JRC4558 is a macromodel of the same form built from its datasheet figures. Both use B sources
+in place of POLY, which this ngspice build can't run without its code models.
+
+Next: reusable blocks (save a group of parts, such as a tone stack, to reuse).
 
 ## Git workflow
 

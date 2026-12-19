@@ -11,4 +11,15 @@
     <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
   </ItemGroup>
 
+  <!--
+    The part library: one JSON file per part number. Copied next to the app as library\,
+    and projects that reference Core (the app and the tests) pick it up too.
+  -->
+  <ItemGroup>
+    <None Include="Library\*.json">
+      <Link>library\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>
