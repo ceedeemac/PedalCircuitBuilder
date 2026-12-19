@@ -95,7 +95,7 @@ public class CanvasModelTests
     [Fact]
     public void Demo_layouts_put_no_two_parts_on_the_same_spot()
     {
-        foreach (var circuit in new[] { DemoCircuits.RcLowPass(), DemoCircuits.TransistorBoost() })
+        foreach (var circuit in new[] { DemoCircuits.RcLowPass(), DemoCircuits.TransistorBoost(), DemoCircuits.OpAmpDistortion() })
         {
             var spots = circuit.Components.Select(p => p.Position).ToList();
             Assert.Equal(spots.Count, spots.Distinct().Count());

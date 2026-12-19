@@ -60,6 +60,7 @@ public partial class MainViewModel : ObservableObject
     public IReadOnlyList<DemoChoice> Demos { get; } =
     [
         new("Transistor boost (9 V)", DemoCircuits.TransistorBoost),
+        new("Op-amp distortion (9 V)", () => DemoCircuits.OpAmpDistortion()),
         new("RC low-pass", DemoCircuits.RcLowPass),
     ];
 
