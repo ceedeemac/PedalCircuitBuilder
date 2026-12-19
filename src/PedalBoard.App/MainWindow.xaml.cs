@@ -66,6 +66,8 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    void WholeNote_Click(object sender, RoutedEventArgs e) => Plot.ShowAll();
+
     void Canvas_DragOver(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(typeof(PartKind)) ? DragDropEffects.Copy : DragDropEffects.None;

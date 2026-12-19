@@ -4,12 +4,7 @@ namespace PedalBoard.Core;
 public static class DemoCircuits
 {
     /// <summary>A low E string: fundamental plus two harmonics, 2 seconds.</summary>
-    public static Signal LowEString() => new(
-    [
-        new FreqDef(82.41, 0.10, 1.5),
-        new FreqDef(164.8, 0.05, 2.5),
-        new FreqDef(247.2, 0.03, 3.5),
-    ], NoteLengthSec: 2.0);
+    public static Signal LowEString() => SignalPresets.LowEString();
 
     /// <summary>RC low-pass, corner near 340 Hz (4.7k, 100n). Build plan step 2.</summary>
     public static Circuit RcLowPass()

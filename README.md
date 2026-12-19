@@ -15,16 +15,16 @@ Tests: *Test > Run All Tests* in Visual Studio, or `dotnet test` from this folde
 
 | Project | What it holds |
 |---|---|
-| `src/PedalBoard.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `Netlister`, `DeckWriter`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
+| `src/PedalBoard.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `SignalRules`, `SignalPresets`, `SignalSynth`, `Netlister`, `DeckWriter`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
 | `src/PedalBoard.Spice` | `NgSpiceEngine`: P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output. |
 | `src/PedalBoard.Audio` | `AudioPlayer` (NAudio playback and WAV export) and `SpectrumAnalyzer` (MathNet FFT). |
-| `src/PedalBoard.App` | WPF app: Nodify canvas with schematic parts, parts palette, property panel, toolbar, waveform preview, deck and log panels. |
+| `src/PedalBoard.App` | WPF app: Nodify canvas with schematic parts, parts palette, property panel, toolbar, freqDef editor, zoomable waveform plot, deck and log tabs. |
 | `tests/PedalBoard.Tests` | xUnit tests for values, the netlister and the deck writer, plus real ngspice runs. |
 
 ## Where the build plan stands
 
 Done: step 1 (set up), step 2 (hello ngspice), step 3 (hear it), step 4 (component
-model and netlister) and step 5 (canvas). Circuits are parts and wires
+model and netlister), step 5 (canvas) and step 6 (full loop). Circuits are parts and wires
 (`src/PedalBoard.Core/Circuits`): `Netlister` turns a `Circuit` into SPICE lines and
 reports wiring problems in plain words before ngspice sees them.
 
@@ -33,7 +33,16 @@ to wire them, press R to rotate and Delete to remove, Alt+click a wire to delete
 right-click a pin to mark it IN or OUT. The property panel edits the selected part's name,
 value, part number or pot wiper. Run simulates what's on the canvas, and parts with
 problems turn red. Load demo puts a demo circuit on the canvas to edit.
-Next: step 6, the full loop (freqDef editor and waveform view).
+
+The input note is set in the freqDef editor along the bottom: 1 to 10 partials (frequency,
+amplitude, decay, phase, delay), a note length, and presets such as Low E string and Open E
+chord. Bad values turn red with the reason, and Run waits until they're fixed. Play Input plays
+the dry note straight away: `SignalSynth` computes it in C# with SPICE's SIN formula, and a test
+checks it against ngspice. The waveform plot shows the whole note, input in grey and output in
+orange; the mouse wheel zooms, dragging pans and a double-click shows it all again. It says when
+the output is out of date with the circuit or the note.
+
+Next: step 7, analysis (spectrum plot, bias overlay and bias check).
 
 ## Git workflow
 

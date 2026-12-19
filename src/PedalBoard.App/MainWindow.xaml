@@ -4,6 +4,7 @@
         xmlns:nodify="https://miroiu.github.io/nodify"
         xmlns:core="clr-namespace:PedalBoard.Core;assembly=PedalBoard.Core"
         xmlns:vm="clr-namespace:PedalBoard.App.ViewModels"
+        xmlns:controls="clr-namespace:PedalBoard.App.Controls"
         Title="The Pedal Board Builder" Width="1400" Height="900"
         Background="#1E1E1E" Foreground="#DDD">
     <Window.Resources>
@@ -12,6 +13,26 @@
         <Style TargetType="Button">
             <Setter Property="Margin" Value="4,0" />
             <Setter Property="Padding" Value="12,4" />
+        </Style>
+        <Style x:Key="ColumnHead" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#AAA" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="2,0" />
+        </Style>
+        <!-- A number box bound to a NumberField: red when the value is wrong, with the reason as a tooltip. -->
+        <Style x:Key="NumberBox" TargetType="TextBox">
+            <Setter Property="Text" Value="{Binding Text, UpdateSourceTrigger=PropertyChanged}" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="Padding" Value="2,1" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasError}" Value="True">
+                    <Setter Property="BorderBrush" Value="#F55" />
+                    <Setter Property="BorderThickness" Value="2" />
+                    <Setter Property="Background" Value="#FFE0E0" />
+                    <Setter Property="ToolTip" Value="{Binding Error}" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="FieldLabel" TargetType="TextBlock">
             <Setter Property="Margin" Value="0,10,0,2" />
@@ -37,27 +58,110 @@
         <!-- Status bar -->
         <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Margin="8,4" />
 
-        <!-- Bottom: waveform preview, deck, log -->
-        <Grid DockPanel.Dock="Bottom" Height="230" Margin="8,0">
+        <!-- Bottom: freqDef editor, waveform plot, deck and log -->
+        <Grid DockPanel.Dock="Bottom" Height="290" Margin="8,0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="620" />
+                <ColumnDefinition Width="430" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="360" />
             </Grid.ColumnDefinitions>
-            <GroupBox Header="Waveform (first 40 ms; grey in, orange out)" Foreground="#DDD">
-                <Canvas Width="600" Height="100" VerticalAlignment="Center" ClipToBounds="True">
-                    <Polyline Points="{Binding InputWave}" Stroke="#888" StrokeThickness="1" />
-                    <Polyline Points="{Binding OutputWave}" Stroke="Orange" StrokeThickness="1.5" />
-                </Canvas>
+
+            <!-- freqDef editor: the input note -->
+            <GroupBox Header="Input Signals" Foreground="#DDD">
+                <DockPanel DataContext="{Binding FreqDefs}" Margin="2">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,6">
+                        <TextBlock Text="Preset:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox Width="180" ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" />
+                        <TextBlock Text="Note length:" VerticalAlignment="Center" Margin="14,0,6,0" />
+                        <TextBox Width="48" DataContext="{Binding NoteLength}" Style="{StaticResource NumberBox}" />
+                        <TextBlock Text="s" VerticalAlignment="Center" Margin="4,0,0,0" />
+                    </StackPanel>
+
+                    <Grid DockPanel.Dock="Top" Margin="0,0,18,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="26" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="1" Text="Freq (Hz)" Style="{StaticResource ColumnHead}" />
+                        <TextBlock Grid.Column="2" Text="Amp (V)" Style="{StaticResource ColumnHead}" />
+                        <TextBlock Grid.Column="3" Text="Decay (/s)" Style="{StaticResource ColumnHead}" />
+                        <TextBlock Grid.Column="4" Text="Phase (°)" Style="{StaticResource ColumnHead}" />
+                        <TextBlock Grid.Column="5" Text="Delay (s)" Style="{StaticResource ColumnHead}" />
+                    </Grid>
+
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Problem}" Foreground="#F77" TextWrapping="Wrap"
+                               FontSize="11" Margin="0,2,0,0" />
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,4,0,0">
+                        <Button Content="Add partial" Command="{Binding AddRowCommand}" Margin="0" Padding="8,2" />
+                        <TextBlock Text="{Binding CountText}" Foreground="#999" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    </StackPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Visible">
+                        <ItemsControl ItemsSource="{Binding Rows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:FreqDefRowViewModel}">
+                                    <Grid Margin="0,1">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="22" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="26" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Foreground="#888" VerticalAlignment="Center"
+                                                   Text="{Binding Number}" />
+                                        <TextBox Grid.Column="1" DataContext="{Binding Frequency}" Style="{StaticResource NumberBox}" />
+                                        <TextBox Grid.Column="2" DataContext="{Binding Amplitude}" Style="{StaticResource NumberBox}" />
+                                        <TextBox Grid.Column="3" DataContext="{Binding Decay}" Style="{StaticResource NumberBox}" />
+                                        <TextBox Grid.Column="4" DataContext="{Binding Phase}" Style="{StaticResource NumberBox}" />
+                                        <TextBox Grid.Column="5" DataContext="{Binding Delay}" Style="{StaticResource NumberBox}" />
+                                        <Button Grid.Column="6" Content="✕" Margin="2,0,0,0" Padding="0" ToolTip="Remove this partial"
+                                                Command="{Binding Editor.RemoveRowCommand}" CommandParameter="{Binding}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
             </GroupBox>
-            <GroupBox Grid.Column="1" Header="SPICE deck" Foreground="#DDD">
-                <TextBox Text="{Binding DeckText, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas"
-                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
+
+            <!-- Waveform plot -->
+            <GroupBox Grid.Column="1" Header="Waveform (grey in, orange out)" Foreground="#DDD" Margin="6,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,4">
+                        <Button Content="Whole note" Click="WholeNote_Click" Margin="0,0,10,0" Padding="8,1"
+                                ToolTip="Zoom out to show the whole note (same as double-clicking the plot)" />
+                        <CheckBox Content="Same scale (shows gain)" IsChecked="{Binding SameScale}" Foreground="#DDD"
+                                  VerticalAlignment="Center" />
+                        <Border Margin="14,0,0,0" Padding="6,1" CornerRadius="3" Background="#633"
+                                Visibility="{Binding IsOutputStale, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Output is out of date: press Run" Foreground="#FDD" />
+                        </Border>
+                    </StackPanel>
+                    <controls:WaveformPlot x:Name="Plot" Input="{Binding InputWave}" Output="{Binding OutputWave}"
+                                           SampleRate="{Binding SampleRate, Mode=OneTime}" SameScale="{Binding SameScale}"
+                                           ToolTip="Mouse wheel zooms, drag pans, double-click shows the whole note." />
+                </DockPanel>
             </GroupBox>
-            <GroupBox Grid.Column="2" Header="ngspice log and problems" Foreground="#DDD">
-                <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto" />
-            </GroupBox>
+
+            <!-- Deck and log -->
+            <TabControl Grid.Column="2" SelectedIndex="{Binding BottomTab}" Background="#1E1E1E">
+                <TabItem Header="SPICE deck">
+                    <TextBox Text="{Binding DeckText, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas"
+                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
+                </TabItem>
+                <TabItem Header="ngspice log and problems">
+                    <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" />
+                </TabItem>
+            </TabControl>
         </Grid>
 
         <!-- Left: parts palette. Click to place in the middle of the view, or drag onto the canvas. -->

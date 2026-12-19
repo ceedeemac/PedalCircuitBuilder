@@ -11,7 +11,7 @@ public sealed class AudioPlayer : IAudioOutput, IDisposable
     public void Play(double[] samples, int sampleRate)
     {
         Stop();
-        var provider = new BufferSampleProvider(Normalize(samples), sampleRate);
+        var provider = new BufferSampleProvider(ForSpeakers(samples, sampleRate), sampleRate);
         _out = new WasapiPlayerBuilder().Build();   // default speakers, shared mode
         _out.Init(provider.ToWaveProvider());
         _out.Play();
@@ -30,8 +30,16 @@ public sealed class AudioPlayer : IAudioOutput, IDisposable
     public static void SaveWav(string path, double[] samples, int sampleRate)
     {
         using var writer = new WaveFileWriter(path, WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 1));
-        var buf = Normalize(samples);
+        var buf = ForSpeakers(samples, sampleRate);
         writer.WriteSamples(buf, 0, buf.Length);
+    }
+
+    /// <summary>Normalized, with short fades at both ends so playback doesn't click.</summary>
+    public static float[] ForSpeakers(double[] samples, int sampleRate)
+    {
+        var buf = Normalize(samples);
+        PlaybackFade.Apply(buf, sampleRate);
+        return buf;
     }
 
     /// <summary>

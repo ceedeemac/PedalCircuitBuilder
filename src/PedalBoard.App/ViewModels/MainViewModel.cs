@@ -1,5 +1,3 @@
-using System.Windows;
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
@@ -18,15 +16,22 @@ public partial class MainViewModel : ObservableObject
     readonly ISimulator simulator;
     readonly IAudioOutput audio;
 
+    public const int DeckTab = 0, LogTab = 1;
+
     public MainViewModel(ISimulator simulator, IAudioOutput audio)
     {
         this.simulator = simulator;
         this.audio = audio;
         // Run needs something to simulate, so it follows the parts on the canvas.
         Editor.Parts.CollectionChanged += (_, _) => RunCommand.NotifyCanExecuteChanged();
+        Editor.Changed += (_, _) => RecheckStale();
+        FreqDefs.Changed += (_, _) => OnNoteChanged();
+        OnNoteChanged();
     }
 
     public EditorViewModel Editor { get; } = new();
+
+    public FreqDefEditorViewModel FreqDefs { get; } = new();
 
     public IReadOnlyList<PartKind> Palette => PartCatalog.All;
 
@@ -57,34 +62,73 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] string _deckText = "";
     [ObservableProperty] string _log = "";
     [ObservableProperty] string _status = "Drag parts from the palette, wire their pins, right-click pins to mark IN and OUT, then press Run.";
-    [ObservableProperty] PointCollection _inputWave = [];
-    [ObservableProperty] PointCollection _outputWave = [];
+    [ObservableProperty] int _bottomTab = DeckTab;
+
+    /// <summary>What the plot draws as the input: the dry note as typed, or the last run's input.</summary>
+    [ObservableProperty] double[]? _inputWave;
+
+    /// <summary>The last run's output, or null before the first run.</summary>
+    [ObservableProperty] double[]? _outputWave;
+
+    [ObservableProperty] bool _sameScale;
+
+    /// <summary>True when the circuit or the note changed since the output on the plot was simulated.</summary>
+    [ObservableProperty] bool _isOutputStale;
+
+    public int SampleRate => DeckWriter.SampleRate;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RunCommand))]
     bool _isRunning;
 
     SimResult? _last;
-    readonly Signal _signal = DemoCircuits.LowEString();
+    string? _lastDeck;
+
+    void OnNoteChanged()
+    {
+        RunCommand.NotifyCanExecuteChanged();
+        PlayInputCommand.NotifyCanExecuteChanged();
+        // The plot follows the note as it's typed. Before the first run that is all there is to see.
+        if (FreqDefs.Signal is { } signal) InputWave = SignalSynth.Render(signal);
+        RecheckStale();
+    }
+
+    /// <summary>The output is stale when the deck Run would write now differs from the one that made it.</summary>
+    void RecheckStale()
+    {
+        if (_lastDeck is null) { IsOutputStale = false; return; }
+        IsOutputStale = CurrentDeckOrNull() != _lastDeck;
+    }
+
+    string? CurrentDeckOrNull()
+    {
+        if (FreqDefs.Signal is not { } signal) return null;
+        try { return DeckWriter.Build("Canvas circuit", Editor.Circuit, signal); }
+        catch (NetlistException) { return null; }
+    }
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     async Task RunAsync()
     {
+        if (FreqDefs.Signal is not { } signal) return;
         IsRunning = true;
         Editor.ClearProblems();
         DeckText = "";   // so a deck from an earlier run is never shown next to this run's problems
-        Status = "Simulating the circuit on the canvas...";
+        Status = $"Simulating {signal.NoteLengthSec:0.##} s of the circuit on the canvas...";
         try
         {
-            DeckText = DeckWriter.Build("Canvas circuit", Editor.Circuit, _signal);
+            var deck = DeckWriter.Build("Canvas circuit", Editor.Circuit, signal);
+            DeckText = deck;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            _last = await simulator.RunAsync(DeckText, "out");
+            _last = await simulator.RunAsync(deck, "out");
+            _lastDeck = deck;
             Log = _last.Log;
-            InputWave = ToPoints(_last.Input);
-            OutputWave = ToPoints(_last.Output);
+            InputWave = _last.Input;
+            OutputWave = _last.Output;
+            BottomTab = DeckTab;
+            RecheckStale();   // the circuit may have been edited while it ran
             Status = $"Done: {_last.Time.Length:N0} samples in {sw.Elapsed.TotalSeconds:F1} s. Press Play Output.";
             PlayOutputCommand.NotifyCanExecuteChanged();
-            PlayInputCommand.NotifyCanExecuteChanged();
             SaveWavCommand.NotifyCanExecuteChanged();
         }
         catch (Exception ex)
@@ -96,16 +140,22 @@ public partial class MainViewModel : ObservableObject
                 NetlistException ne => ne.Message,
                 _ => ex.ToString(),
             };
+            BottomTab = LogTab;
             Status = ex is NetlistException
                 ? "The circuit has problems. The log says what is wrong, and the parts involved are red."
                 : "Simulation failed: " + ex.Message;
         }
         finally { IsRunning = false; }
     }
-    bool CanRun() => !IsRunning && Editor.Parts.Count > 0;
+    bool CanRun() => !IsRunning && Editor.Parts.Count > 0 && FreqDefs.IsValid;
 
-    [RelayCommand(CanExecute = nameof(HasResult))]
-    void PlayInput() => audio.Play(_last!.Input, DeckWriter.SampleRate);
+    /// <summary>Plays the note as typed, computed in C#, so it works before any run.</summary>
+    [RelayCommand(CanExecute = nameof(CanPlayInput))]
+    void PlayInput()
+    {
+        if (FreqDefs.Signal is { } signal) audio.Play(SignalSynth.Render(signal), DeckWriter.SampleRate);
+    }
+    bool CanPlayInput() => FreqDefs.IsValid;
 
     [RelayCommand(CanExecute = nameof(HasResult))]
     void PlayOutput() => audio.Play(_last!.Output, DeckWriter.SampleRate);
@@ -124,19 +174,4 @@ public partial class MainViewModel : ObservableObject
         }
     }
     bool HasResult() => _last is not null;
-
-    /// <summary>First 40 ms of a waveform, scaled into a 600 x 100 box for the preview.</summary>
-    static PointCollection ToPoints(double[] y)
-    {
-        const double width = 600, height = 100;
-        int n = Math.Min(y.Length, DeckWriter.SampleRate / 25);
-        var pts = new PointCollection(n);
-        if (n == 0) return pts;
-        double mean = y.Take(n).Average();
-        double peak = Math.Max(1e-12, y.Take(n).Max(v => Math.Abs(v - mean)));
-        for (int i = 0; i < n; i++)
-            pts.Add(new Point(i * width / n, height / 2 - (y[i] - mean) / peak * height * 0.45));
-        pts.Freeze();
-        return pts;
-    }
 }

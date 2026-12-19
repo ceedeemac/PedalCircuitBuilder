@@ -216,6 +216,7 @@ public partial class PartViewModel : ObservableObject
             Model.RefDes = name;
             OnPropertyChanged();
             foreach (var c in Connectors) c.RefreshTitle();
+            Editor.NotifyChanged();
         }
     }
 
@@ -254,6 +255,7 @@ public partial class PartViewModel : ObservableObject
                 case Battery b: b.Volts = v; break;
             }
             OnPropertyChanged(nameof(ValueLabel));
+            Editor.NotifyChanged();
         }
     }
 
@@ -287,6 +289,7 @@ public partial class PartViewModel : ObservableObject
             s.PartNumber = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(ValueLabel));
+            Editor.NotifyChanged();
         }
     }
 
@@ -302,6 +305,7 @@ public partial class PartViewModel : ObservableObject
             p.WiperPosition = Math.Clamp(value, 0, 1);
             OnPropertyChanged();
             OnPropertyChanged(nameof(WiperPercent));
+            Editor.NotifyChanged();
         }
     }
 
@@ -329,6 +333,11 @@ public partial class EditorViewModel : ObservableObject
     public Circuit Circuit { get; private set; } = new();
     public ObservableCollection<PartViewModel> Parts { get; } = [];
     public ObservableCollection<WireViewModel> Wires { get; } = [];
+
+    /// <summary>Raised after any edit that can change the netlist, so the app can tell when the last run is out of date.</summary>
+    public event EventHandler? Changed;
+
+    internal void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
 
     /// <summary>The part the property panel shows: the selected part, if exactly one is selected.</summary>
     [ObservableProperty]
@@ -358,6 +367,7 @@ public partial class EditorViewModel : ObservableObject
 
         RefreshConnections();
         RefreshMarks();
+        NotifyChanged();
     }
 
     /// <summary>Places a new part with its centre on the grid point nearest <paramref name="canvasPoint"/>, and selects it.</summary>
@@ -369,6 +379,7 @@ public partial class EditorViewModel : ObservableObject
         var part = new PartViewModel(this, kind.AddTo(Circuit, position));
         Parts.Add(part);
         foreach (var p in Parts) p.IsSelected = p == part;
+        NotifyChanged();
         return part;
     }
 
@@ -389,6 +400,7 @@ public partial class EditorViewModel : ObservableObject
         }
         RefreshConnections();
         RefreshMarks();
+        NotifyChanged();
         OnSelectionChanged();
     }
 
@@ -406,6 +418,7 @@ public partial class EditorViewModel : ObservableObject
 
         Wires.Add(new WireViewModel(Circuit.Connect(a.Pin, b.Pin), a, b));
         a.IsConnected = b.IsConnected = true;
+        NotifyChanged();
     }
 
     [RelayCommand]
@@ -415,6 +428,7 @@ public partial class EditorViewModel : ObservableObject
         Circuit.Disconnect(wire.Model);
         Wires.Remove(wire);
         RefreshConnections();
+        NotifyChanged();
     }
 
     /// <summary>Removes every wire on a pin.</summary>
@@ -428,6 +442,7 @@ public partial class EditorViewModel : ObservableObject
             Wires.Remove(w);
         }
         RefreshConnections();
+        NotifyChanged();
     }
 
     public void MarkInput(ConnectorViewModel pin)
@@ -435,6 +450,7 @@ public partial class EditorViewModel : ObservableObject
         Circuit.InputPin = pin.Pin;
         if (Circuit.OutputPin == pin.Pin) Circuit.OutputPin = null;
         RefreshMarks();
+        NotifyChanged();
     }
 
     public void MarkOutput(ConnectorViewModel pin)
@@ -442,6 +458,7 @@ public partial class EditorViewModel : ObservableObject
         Circuit.OutputPin = pin.Pin;
         if (Circuit.InputPin == pin.Pin) Circuit.InputPin = null;
         RefreshMarks();
+        NotifyChanged();
     }
 
     /// <summary>Takes the IN or OUT mark off a pin.</summary>
@@ -450,6 +467,7 @@ public partial class EditorViewModel : ObservableObject
         if (Circuit.InputPin == pin.Pin) Circuit.InputPin = null;
         if (Circuit.OutputPin == pin.Pin) Circuit.OutputPin = null;
         RefreshMarks();
+        NotifyChanged();
     }
 
     /// <summary>Turns the parts a netlist problem names red, so the user can see where to look.</summary>
