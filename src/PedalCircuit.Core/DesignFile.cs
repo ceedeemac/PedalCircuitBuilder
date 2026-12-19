@@ -69,6 +69,9 @@ public static class DesignFile
         public double? Value { get; set; }
         public string? PartNumber { get; set; }
         public double? Wiper { get; set; }
+
+        /// <summary>The label's offset [x, y] when the user moved it. Missing means the default spot.</summary>
+        public int[]? Label { get; set; }
     }
 
     /// <summary>A pin, by the part's place in the parts list (counting from 0) and the pin's name.</summary>
@@ -169,6 +172,7 @@ public static class DesignFile
                 Value = ValueOf(c),
                 PartNumber = (c as Semiconductor)?.PartNumber,
                 Wiper = (c as Potentiometer)?.WiperPosition,
+                Label = c.LabelOffset is { } l ? [l.X, l.Y] : null,
             }).ToList(),
             Wires = circuit.Wires
                 .Where(w => index.ContainsKey(w.From.Owner) && index.ContainsKey(w.To.Owner))
@@ -222,6 +226,11 @@ public static class DesignFile
             c.Position = new GridPoint(p.X, p.Y);
             try { c.Rotation = p.Rotation; }
             catch (ArgumentOutOfRangeException) { throw new DesignFileException($"Part {c.RefDes} has a rotation of {p.Rotation}. It must be 0, 90, 180 or 270."); }
+            if (p.Label is not null)
+            {
+                if (p.Label is not { Length: 2 }) throw new DesignFileException($"Part {c.RefDes}'s label position needs two numbers, x and y.");
+                c.LabelOffset = new GridPoint(p.Label[0], p.Label[1]);
+            }
             circuit.Add(c);
         }
 

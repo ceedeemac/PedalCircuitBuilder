@@ -386,11 +386,22 @@
                               StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                         <Path Data="{Binding SymbolFill}" Fill="{Binding Stroke}" />
 
-                        <StackPanel Canvas.Left="{Binding LabelLeft}" Canvas.Top="{Binding LabelTop}" Width="64"
-                                    Visibility="{Binding HasLabel, Converter={StaticResource BoolToVis}}" IsHitTestVisible="False">
-                            <TextBlock Text="{Binding RefDes}" TextAlignment="Center" FontSize="11" FontWeight="Bold" Foreground="{Binding Stroke}" />
-                            <TextBlock Text="{Binding ValueLabel}" TextAlignment="Center" FontSize="11" Foreground="#AAA" />
-                        </StackPanel>
+                        <!-- The name and value label. Drag it to move it; double-click puts it back. -->
+                        <Thumb Canvas.Left="{Binding LabelLeft}" Canvas.Top="{Binding LabelTop}" Width="64" Cursor="SizeAll"
+                               Visibility="{Binding HasLabel, Converter={StaticResource BoolToVis}}"
+                               ToolTip="Drag to move this label. Double-click to put it back."
+                               DragStarted="Label_DragStarted" DragDelta="Label_DragDelta" DragCompleted="Label_DragCompleted"
+                               PreviewMouseLeftButtonDown="Label_PreviewMouseLeftButtonDown">
+                            <Thumb.Template>
+                                <ControlTemplate TargetType="Thumb">
+                                    <!-- Transparent, not empty, so the whole box can be grabbed. -->
+                                    <StackPanel Background="Transparent">
+                                        <TextBlock Text="{Binding RefDes}" TextAlignment="Center" FontSize="11" FontWeight="Bold" Foreground="{Binding Stroke}" />
+                                        <TextBlock Text="{Binding ValueLabel}" TextAlignment="Center" FontSize="11" Foreground="#AAA" />
+                                    </StackPanel>
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
 
                         <ItemsControl ItemsSource="{Binding Connectors}" Width="120" Height="120">
                             <ItemsControl.ItemsPanel>

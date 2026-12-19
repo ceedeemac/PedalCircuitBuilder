@@ -73,6 +73,13 @@ public abstract class Component
             : throw new ArgumentOutOfRangeException(nameof(value), value, "Rotation must be 0, 90, 180 or 270.");
     }
 
+    /// <summary>
+    /// Where the user dragged the part's name and value label: the label's centre relative to the
+    /// part's position, in grid units, before rotation, so it turns with the part.
+    /// Null puts the label in its default spot. Only for drawing; it doesn't change the netlist.
+    /// </summary>
+    public GridPoint? LabelOffset { get; set; }
+
     /// <summary>Turns the part a quarter turn clockwise.</summary>
     public void RotateClockwise() => Rotation = (Rotation + 90) % 360;
 

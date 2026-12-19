@@ -115,6 +115,27 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    void Label_DragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e) =>
+        Editor.IsDragging = true;
+
+    void Label_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not PartViewModel part) return;
+        // As with bends, the label only moves when it snaps to the next grid point.
+        Editor.MoveLabel(part, part.LabelCentre + new Vector(e.HorizontalChange, e.VerticalChange));
+    }
+
+    void Label_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e) =>
+        Editor.IsDragging = false;
+
+    /// <summary>Double-click a label to put it back in its default spot.</summary>
+    void Label_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2 || ((FrameworkElement)sender).DataContext is not PartViewModel part) return;
+        Editor.ResetLabel(part);
+        e.Handled = true;
+    }
+
     void Canvas_DragOver(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(typeof(PartKind)) ? DragDropEffects.Copy : DragDropEffects.None;

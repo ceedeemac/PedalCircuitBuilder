@@ -209,10 +209,19 @@ public partial class PartViewModel : ObservableObject
 
     public bool HasLabel => PartSymbols.LabelAnchor(Model) is not null;
 
-    Vector LabelCentre
+    /// <summary>How far, in grid units along each axis, a label may be dragged from its part's centre.</summary>
+    public const int LabelReach = 6;
+
+    /// <summary>The label's centre relative to the part's centre, in pixels, after rotation.</summary>
+    public Vector LabelCentre
     {
         get
         {
+            if (Model.LabelOffset is { } moved)
+            {
+                var g = moved.Rotate(Model.Rotation);
+                return new Vector(g.X * PartSymbols.Unit, g.Y * PartSymbols.Unit);
+            }
             var a = PartSymbols.LabelAnchor(Model) ?? default;
             var r = Model.Rotation switch
             {
@@ -231,6 +240,12 @@ public partial class PartViewModel : ObservableObject
     public double LabelLeft => Half + LabelCentre.X - 32;
     public double LabelTop => Half + LabelCentre.Y - 15;
 
+    internal void RefreshLabel()
+    {
+        OnPropertyChanged(nameof(LabelLeft));
+        OnPropertyChanged(nameof(LabelTop));
+    }
+
     public string ValueLabel => Model switch
     {
         Resistor r => SpiceValue.Format(r.Value),
@@ -248,8 +263,7 @@ public partial class PartViewModel : ObservableObject
         OnPropertyChanged(nameof(SymbolLines));
         OnPropertyChanged(nameof(SymbolFill));
         OnPropertyChanged(nameof(HitArea));
-        OnPropertyChanged(nameof(LabelLeft));
-        OnPropertyChanged(nameof(LabelTop));
+        RefreshLabel();
         foreach (var c in Connectors) c.RefreshGeometry();
     }
 
@@ -768,6 +782,32 @@ public partial class EditorViewModel : ObservableObject
     {
         bend.Wire.Model.Bends.RemoveAt(bend.Index);
         bend.Wire.RebuildBends();
+        NotifyEdited();
+    }
+
+    // ----- Part labels -----
+
+    /// <summary>
+    /// Moves a part's label so its centre is on the grid point nearest <paramref name="centre"/>,
+    /// given relative to the part's centre in pixels, while it's dragged. It stays within reach of the part.
+    /// </summary>
+    public void MoveLabel(PartViewModel part, Vector centre)
+    {
+        int Clamp(double pixels) => Math.Clamp((int)Math.Round(pixels / PartSymbols.Unit), -PartViewModel.LabelReach, PartViewModel.LabelReach);
+        // Undo the part's rotation, so the stored offset turns with the part.
+        var offset = new GridPoint(Clamp(centre.X), Clamp(centre.Y)).Rotate((360 - part.Model.Rotation) % 360);
+        if (part.Model.LabelOffset == offset) return;
+        part.Model.LabelOffset = offset;
+        part.RefreshLabel();
+        if (!IsDragging) NotifyEdited();
+    }
+
+    /// <summary>Puts a part's label back in its default spot.</summary>
+    public void ResetLabel(PartViewModel part)
+    {
+        if (part.Model.LabelOffset is null) return;
+        part.Model.LabelOffset = null;
+        part.RefreshLabel();
         NotifyEdited();
     }
 

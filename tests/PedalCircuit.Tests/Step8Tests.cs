@@ -20,6 +20,20 @@ public class DesignFileTests
     }
 
     [Fact]
+    public void Moved_labels_survive_a_round_trip_and_unmoved_ones_stay_default()
+    {
+        var circuit = DemoCircuits.TransistorBoost();
+        circuit.Components[0].LabelOffset = new GridPoint(-3, 2);
+
+        var json = DesignFile.ToJson(circuit, Note);
+        var back = DesignFile.FromJson(json).Circuit;
+
+        Assert.Equal(new GridPoint(-3, 2), back.Components[0].LabelOffset);
+        Assert.All(back.Components.Skip(1), c => Assert.Null(c.LabelOffset));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(json, "\"label\""));
+    }
+
+    [Fact]
     public void Positions_rotations_bends_and_marks_survive_a_round_trip()
     {
         var circuit = DemoCircuits.TransistorBoost();
