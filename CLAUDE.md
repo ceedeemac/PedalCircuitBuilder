@@ -27,9 +27,9 @@ dotnet test PedalBoardBuilder.slnx
 
 | Project | Role | References |
 |---|---|---|
-| `src/PedalBoard.Core` (net10.0) | Domain model, `DeckWriter`, demo circuits, `ISimulator`, `IAudioOutput`. No UI, no native code. | none |
+| `src/PedalBoard.Core` (net10.0) | Domain model, `DeckWriter`, `SpectrumAnalyzer` (MathNet FFT), `BiasCheck`, demo circuits, `ISimulator`, `IAudioOutput`. No UI, no native code. | none |
 | `src/PedalBoard.Spice` (net10.0) | `NgSpiceEngine`, the P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output under `ngspice\`. | Core |
-| `src/PedalBoard.Audio` (net10.0-windows) | NAudio playback and WAV export, MathNet FFT spectrum. | Core |
+| `src/PedalBoard.Audio` (net10.0-windows) | NAudio playback and WAV export. | Core |
 | `src/PedalBoard.App` (net10.0-windows, WPF) | Nodify canvas, MVVM with CommunityToolkit.Mvvm. | Core, Spice, Audio |
 | `tests/PedalBoard.Tests` (xUnit) | Deck writer tests and real ngspice runs. | Core, Spice |
 

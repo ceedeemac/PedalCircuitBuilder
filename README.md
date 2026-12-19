@@ -15,9 +15,9 @@ Tests: *Test > Run All Tests* in Visual Studio, or `dotnet test` from this folde
 
 | Project | What it holds |
 |---|---|
-| `src/PedalBoard.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `SignalRules`, `SignalPresets`, `SignalSynth`, `Netlister`, `DeckWriter`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
+| `src/PedalBoard.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `SignalRules`, `SignalPresets`, `SignalSynth`, `Netlister`, `DeckWriter`, `SpectrumAnalyzer` (MathNet FFT), `BiasCheck`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
 | `src/PedalBoard.Spice` | `NgSpiceEngine`: P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output. |
-| `src/PedalBoard.Audio` | `AudioPlayer` (NAudio playback and WAV export) and `SpectrumAnalyzer` (MathNet FFT). |
+| `src/PedalBoard.Audio` | `AudioPlayer` (NAudio playback and WAV export). |
 | `src/PedalBoard.App` | WPF app: Nodify canvas with schematic parts, parts palette, property panel, toolbar, freqDef editor, zoomable waveform plot, deck and log tabs. |
 | `tests/PedalBoard.Tests` | xUnit tests for values, the netlister and the deck writer, plus real ngspice runs. |
 
@@ -42,7 +42,13 @@ checks it against ngspice. The waveform plot shows the whole note, input in grey
 orange; the mouse wheel zooms, dragging pans and a double-click shows it all again. It says when
 the output is out of date with the circuit or the note.
 
-Next: step 7, analysis (spectrum plot, bias overlay and bias check).
+After each run the engine also solves the DC operating point. A Spectrum tab beside the
+waveform shows both spectra from 20 Hz to 20 kHz in dB, with a hover readout. "Show DC bias"
+puts each net's DC voltage on the canvas (grey when out of date, and in every pin's tooltip).
+The bias check flags a transistor that is cut off (Vbe under 0.5 V) or saturated (Vce under
+0.3 V): it turns amber, and the Bias check tab says why and what to change.
+
+Next: step 8, polish (save and open, undo and redo, part library growth, auto-run, A/B compare).
 
 ## Git workflow
 

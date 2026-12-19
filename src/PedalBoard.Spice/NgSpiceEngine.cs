@@ -68,7 +68,8 @@ public sealed class NgSpiceEngine : ISimulator
                 var time = ReadVector("time");
                 var output = ReadVector(outputNode);
                 var input = TryReadVector("in") ?? new double[time.Length];
-                return new SimResult(time, output, input, Log());
+                var dc = ReadOperatingPoint();
+                return new SimResult(time, output, input, Log()) { DcVoltages = dc };
             }
             finally
             {
@@ -96,6 +97,37 @@ public sealed class NgSpiceEngine : ISimulator
             foreach (var p in ptrs) if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p);
         }
     }
+
+    /// <summary>
+    /// Runs the DC operating point ("op") on the loaded circuit and reads every node voltage.
+    /// Read after the transient vectors: op makes a new current plot. Branch currents
+    /// (names with '#', such as vbat#branch) are left out. A failed op gives an empty map
+    /// rather than failing the run, since the transient result is still good.
+    /// </summary>
+    Dictionary<string, double> ReadOperatingPoint()
+    {
+        var volts = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        if (ngSpice_Command("op") != 0) return volts;
+
+        var plot = Marshal.PtrToStringUTF8(ngSpice_CurPlot());
+        if (string.IsNullOrEmpty(plot) || !plot.StartsWith("op", StringComparison.OrdinalIgnoreCase)) return volts;
+
+        var names = ngSpice_AllVecs(plot);
+        if (names == IntPtr.Zero) return volts;
+        for (int i = 0; ; i++)
+        {
+            var p = Marshal.ReadIntPtr(names, i * IntPtr.Size);
+            if (p == IntPtr.Zero) break;
+            var name = Marshal.PtrToStringUTF8(p);
+            if (string.IsNullOrEmpty(name) || name.Contains('#')) continue;
+            if (TryReadVector($"{plot}.{name}") is [var v, ..]) volts[StripV(name)] = v;
+        }
+        return volts;
+    }
+
+    /// <summary>Some ngspice builds name node vectors "v(n1)" rather than "n1".</summary>
+    static string StripV(string name) =>
+        name.StartsWith("v(", StringComparison.OrdinalIgnoreCase) && name.EndsWith(')') ? name[2..^1] : name;
 
     double[] ReadVector(string name) =>
         TryReadVector(name) ?? throw new SimulationException($"ngspice produced no vector '{name}'.", Log());

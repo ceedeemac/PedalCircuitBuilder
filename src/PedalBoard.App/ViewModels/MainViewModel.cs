@@ -16,7 +16,7 @@ public partial class MainViewModel : ObservableObject
     readonly ISimulator simulator;
     readonly IAudioOutput audio;
 
-    public const int DeckTab = 0, LogTab = 1;
+    public const int DeckTab = 0, LogTab = 1, BiasTab = 2;
 
     public MainViewModel(ISimulator simulator, IAudioOutput audio)
     {
@@ -49,6 +49,7 @@ public partial class MainViewModel : ObservableObject
     {
         var demo = SelectedDemo ??= Demos[0];
         Editor.Load(demo.Build());
+        ResetBiasReport();
         Status = $"Loaded {demo.Name}. Edit it, then press Run.";
     }
 
@@ -56,6 +57,7 @@ public partial class MainViewModel : ObservableObject
     void ClearCanvas()
     {
         Editor.Load(new Circuit());
+        ResetBiasReport();
         Status = "Empty canvas. Drag parts in from the palette.";
     }
 
@@ -74,6 +76,45 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>True when the circuit or the note changed since the output on the plot was simulated.</summary>
     [ObservableProperty] bool _isOutputStale;
+
+    // The canvas's voltage tags go grey with the plot's out-of-date marker.
+    partial void OnIsOutputStaleChanged(bool value) => Editor.IsBiasStale = value;
+
+    /// <summary>The Bias check tab: one row per transistor from the last run.</summary>
+    [ObservableProperty] IReadOnlyList<BiasRowViewModel> _biasReport = [];
+
+    /// <summary>What the Bias check tab says above (or instead of) the rows.</summary>
+    [ObservableProperty] string _biasNote = NoBiasYet;
+
+    const string NoBiasYet = "Press Run to check each transistor's DC bias.";
+
+    void ResetBiasReport()
+    {
+        BiasReport = [];
+        BiasNote = NoBiasYet;
+    }
+
+    /// <summary>Checks the transistors against the run's DC voltages and shows the result on the canvas and in the Bias check tab.</summary>
+    string ShowBias(Netlist netlist, SimResult result)
+    {
+        if (result.DcVoltages.Count == 0)
+        {
+            Editor.ClearBias();
+            ResetBiasReport();
+            BiasNote = "ngspice could not solve the DC operating point, so there is no bias to show. The log may say why.";
+            return "";
+        }
+
+        var report = BiasCheck.Analyze(Editor.Circuit, netlist.NetOf, result.DcVoltages);
+        Editor.ShowBiasResult(netlist.NetOf, result.DcVoltages, report);
+        BiasReport = report.Select(r => new BiasRowViewModel(r)).ToList();
+
+        var flagged = report.Where(r => r.IsFlagged).ToList();
+        BiasNote = report.Count == 0 ? "No transistors to check. The DC voltages are on the canvas."
+            : flagged.Count == 0 ? "Every transistor is biased on."
+            : $"{flagged.Count} of {report.Count} transistor{(report.Count == 1 ? "" : "s")} need{(flagged.Count == 1 ? "s" : "")} attention. They are amber on the canvas.";
+        return flagged.Count == 0 ? "" : " " + string.Join(" ", flagged.Select(f => f.Summary.Split(':')[0] + ".")) + " See the Bias check tab.";
+    }
 
     public int SampleRate => DeckWriter.SampleRate;
 
@@ -118,6 +159,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var deck = DeckWriter.Build("Canvas circuit", Editor.Circuit, signal);
+            var netlist = Netlister.Build(Editor.Circuit);   // the same nets the deck uses, for the bias overlay
             DeckText = deck;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             _last = await simulator.RunAsync(deck, "out");
@@ -125,9 +167,11 @@ public partial class MainViewModel : ObservableObject
             Log = _last.Log;
             InputWave = _last.Input;
             OutputWave = _last.Output;
-            BottomTab = DeckTab;
+            var biasWarning = ShowBias(netlist, _last);
+            BottomTab = biasWarning.Length > 0 ? BiasTab : DeckTab;
             RecheckStale();   // the circuit may have been edited while it ran
-            Status = $"Done: {_last.Time.Length:N0} samples in {sw.Elapsed.TotalSeconds:F1} s. Press Play Output.";
+            Editor.IsBiasStale = IsOutputStale;
+            Status = $"Done: {_last.Time.Length:N0} samples in {sw.Elapsed.TotalSeconds:F1} s. Press Play Output." + biasWarning;
             PlayOutputCommand.NotifyCanExecuteChanged();
             SaveWavCommand.NotifyCanExecuteChanged();
         }

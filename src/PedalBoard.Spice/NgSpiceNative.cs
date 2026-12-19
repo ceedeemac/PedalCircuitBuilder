@@ -51,6 +51,14 @@ internal static class NgSpiceNative
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int ngSpice_Circ(IntPtr[] circarray);
 
+    /// <summary>Name of the current plot, such as "tran1" or "op1". ngspice owns the string.</summary>
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ngSpice_CurPlot();
+
+    /// <summary>Null-terminated array of the vector names in a plot. ngspice owns the memory.</summary>
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr ngSpice_AllVecs([MarshalAs(UnmanagedType.LPUTF8Str)] string plotname);
+
     static bool _resolverSet;
 
     /// <summary>

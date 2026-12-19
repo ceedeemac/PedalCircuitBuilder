@@ -1,7 +1,14 @@
 namespace PedalBoard.Core;
 
 /// <summary>Result of one transient run: time axis plus input and output node voltages.</summary>
-public record SimResult(double[] Time, double[] Output, double[] Input, string Log);
+public record SimResult(double[] Time, double[] Output, double[] Input, string Log)
+{
+    /// <summary>
+    /// Every node's DC voltage at the operating point, keyed by net name ("vcc", "n2"...).
+    /// Ground (net 0) is not listed: it is 0 V by definition. Empty if the operating point failed.
+    /// </summary>
+    public IReadOnlyDictionary<string, double> DcVoltages { get; init; } = new Dictionary<string, double>();
+}
 
 /// <summary>Runs a SPICE deck. NgSpiceEngine is the only implementation for now.</summary>
 public interface ISimulator

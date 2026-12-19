@@ -53,6 +53,9 @@
             <Button Content="Play Output" Command="{Binding PlayOutputCommand}" />
             <Button Content="Stop" Command="{Binding StopCommand}" />
             <Button Content="Save WAV..." Command="{Binding SaveWavCommand}" />
+            <Separator Margin="8,0" />
+            <CheckBox Content="Show DC bias" IsChecked="{Binding Editor.ShowBias}" Foreground="#DDD" VerticalAlignment="Center"
+                      ToolTip="After a run, show each node's DC voltage on the canvas" />
         </StackPanel>
 
         <!-- Status bar -->
@@ -132,24 +135,33 @@
                 </DockPanel>
             </GroupBox>
 
-            <!-- Waveform plot -->
-            <GroupBox Grid.Column="1" Header="Waveform (grey in, orange out)" Foreground="#DDD" Margin="6,0">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,4">
-                        <Button Content="Whole note" Click="WholeNote_Click" Margin="0,0,10,0" Padding="8,1"
-                                ToolTip="Zoom out to show the whole note (same as double-clicking the plot)" />
-                        <CheckBox Content="Same scale (shows gain)" IsChecked="{Binding SameScale}" Foreground="#DDD"
-                                  VerticalAlignment="Center" />
-                        <Border Margin="14,0,0,0" Padding="6,1" CornerRadius="3" Background="#633"
-                                Visibility="{Binding IsOutputStale, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Output is out of date: press Run" Foreground="#FDD" />
-                        </Border>
-                    </StackPanel>
-                    <controls:WaveformPlot x:Name="Plot" Input="{Binding InputWave}" Output="{Binding OutputWave}"
-                                           SampleRate="{Binding SampleRate, Mode=OneTime}" SameScale="{Binding SameScale}"
-                                           ToolTip="Mouse wheel zooms, drag pans, double-click shows the whole note." />
-                </DockPanel>
-            </GroupBox>
+            <!-- Results: waveform and spectrum (grey in, orange out) -->
+            <Grid Grid.Column="1" Margin="6,0">
+                <TabControl Background="#1E1E1E">
+                    <TabItem Header="Waveform">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,4">
+                                <Button Content="Whole note" Click="WholeNote_Click" Margin="0,0,10,0" Padding="8,1"
+                                        ToolTip="Zoom out to show the whole note (same as double-clicking the plot)" />
+                                <CheckBox Content="Same scale (shows gain)" IsChecked="{Binding SameScale}" Foreground="#DDD"
+                                          VerticalAlignment="Center" />
+                            </StackPanel>
+                            <controls:WaveformPlot x:Name="Plot" Input="{Binding InputWave}" Output="{Binding OutputWave}"
+                                                   SampleRate="{Binding SampleRate, Mode=OneTime}" SameScale="{Binding SameScale}"
+                                                   ToolTip="Mouse wheel zooms, drag pans, double-click shows the whole note." />
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="Spectrum">
+                        <controls:SpectrumPlot Input="{Binding InputWave}" Output="{Binding OutputWave}" Margin="0,4,0,0"
+                                               SampleRate="{Binding SampleRate, Mode=OneTime}" />
+                    </TabItem>
+                </TabControl>
+                <!-- Beside the tab headers, so it shows on both tabs. -->
+                <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,2,0" Padding="6,1" CornerRadius="3"
+                        Background="#633" Visibility="{Binding IsOutputStale, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="Output is out of date: press Run" Foreground="#FDD" />
+                </Border>
+            </Grid>
 
             <!-- Deck and log -->
             <TabControl Grid.Column="2" SelectedIndex="{Binding BottomTab}" Background="#1E1E1E">
@@ -160,6 +172,41 @@
                 <TabItem Header="ngspice log and problems">
                     <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" TextWrapping="Wrap"
                              VerticalScrollBarVisibility="Auto" />
+                </TabItem>
+                <TabItem Header="Bias check">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="#1E1E1E">
+                        <StackPanel Margin="6">
+                            <TextBlock Text="{Binding BiasNote}" Foreground="#AAA" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <Border Padding="6,1" CornerRadius="3" Background="#633" Margin="0,0,0,6" HorizontalAlignment="Left"
+                                    Visibility="{Binding IsOutputStale, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Out of date: press Run" Foreground="#FDD" />
+                            </Border>
+                            <ItemsControl ItemsSource="{Binding BiasReport}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:BiasRowViewModel}">
+                                        <StackPanel Margin="0,0,0,10">
+                                            <TextBlock x:Name="Heading" Text="{Binding Heading}" FontWeight="Bold" Foreground="#8D8" />
+                                            <TextBlock Text="{Binding Numbers}" FontFamily="Consolas" FontSize="11" Foreground="#CCC"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Foreground="#DDD" Margin="0,2,0,0" />
+                                            <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Foreground="#999" FontSize="11" />
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding State}" Value="{x:Static core:BiasState.CutOff}">
+                                                <Setter TargetName="Heading" Property="Foreground" Value="#FFB300" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="{x:Static core:BiasState.Saturated}">
+                                                <Setter TargetName="Heading" Property="Foreground" Value="#FFB300" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="{x:Static core:BiasState.Unknown}">
+                                                <Setter TargetName="Heading" Property="Foreground" Value="#999" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
                 </TabItem>
             </TabControl>
         </Grid>
@@ -286,7 +333,7 @@
                 <DataTemplate DataType="{x:Type vm:PartViewModel}">
                     <Canvas Width="120" Height="120">
                         <!-- Only the body grabs the part, so wires passing near it stay clickable. -->
-                        <Path Data="{Binding HitArea}" Fill="Transparent" />
+                        <Path Data="{Binding HitArea}" Fill="Transparent" ToolTip="{Binding BiasToolTip}" />
                         <Path Data="{Binding SymbolLines}" Stroke="{Binding Stroke}" StrokeThickness="2"
                               StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                         <Path Data="{Binding SymbolFill}" Fill="{Binding Stroke}" />
@@ -314,7 +361,7 @@
                                     <!-- Zero-size canvas at the pin centre. -->
                                     <Canvas>
                                         <nodify:Connector Canvas.Left="-6" Canvas.Top="-6" Width="12" Height="12"
-                                                          IsConnected="{Binding IsConnected}" ToolTip="{Binding Title}"
+                                                          IsConnected="{Binding IsConnected}" ToolTip="{Binding ToolTip}"
                                                           HasCustomContextMenu="True">
                                             <nodify:Connector.Template>
                                                 <ControlTemplate TargetType="{x:Type nodify:Connector}">
@@ -347,6 +394,33 @@
                                                 Visibility="{Binding HasTag, Converter={StaticResource BoolToVis}}">
                                             <TextBlock Text="{Binding Tag}" FontSize="10" FontWeight="Bold" Foreground="Black"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <!-- DC bias tag: this net's voltage after a run. Grey when out of date. -->
+                                        <Border Canvas.Left="{Binding BiasLeft}" Canvas.Top="{Binding BiasTop}" Width="46" Height="14"
+                                                CornerRadius="2" IsHitTestVisible="False"
+                                                Visibility="{Binding HasBiasTag, Converter={StaticResource BoolToVis}}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#1F3A4D" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsBiasStale}" Value="True">
+                                                            <Setter Property="Background" Value="#333" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding BiasText}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#9DF" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsBiasStale}" Value="True">
+                                                                <Setter Property="Foreground" Value="#888" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                         </Border>
                                     </Canvas>
                                 </DataTemplate>

@@ -28,6 +28,9 @@ public partial class ConnectorViewModel : ObservableObject
 
     public string Title => $"{Pin.Owner.RefDes} pin {Pin.Name}";
 
+    /// <summary>The pin's tooltip: its name, plus its net's DC voltage after a run.</summary>
+    public string ToolTip => BiasInfo is null ? Title : $"{Title}\n{BiasInfo}{(IsBiasStale ? " (out of date: press Run)" : "")}";
+
     GridPoint Offset => Part.Model.PinOffset(Pin);
 
     /// <summary>Centre of the pin inside the part's 120 x 120 box.</summary>
@@ -53,11 +56,11 @@ public partial class ConnectorViewModel : ObservableObject
     [ObservableProperty] bool _isConnected;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Tag), nameof(HasTag))]
+    [NotifyPropertyChangedFor(nameof(Tag), nameof(HasTag), nameof(BiasLeft), nameof(BiasTop))]
     bool _isInput;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Tag), nameof(HasTag))]
+    [NotifyPropertyChangedFor(nameof(Tag), nameof(HasTag), nameof(BiasLeft), nameof(BiasTop))]
     bool _isOutput;
 
     /// <summary>"IN" or "OUT" when the user has marked this pin.</summary>
@@ -67,6 +70,47 @@ public partial class ConnectorViewModel : ObservableObject
     /// <summary>Top left of the 32 x 16 tag box, relative to the pin centre, pushed out past the pin.</summary>
     public double TagLeft => SideVector.X * TagDistance - 16;
     public double TagTop => SideVector.Y * TagDistance - 8;
+
+    // ----- Bias overlay -----
+
+    /// <summary>The voltage tag, such as "4.31 V", when this pin is the one that shows its net's DC voltage.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBiasTag))]
+    string? _biasText;
+
+    /// <summary>"net n2: 4.31 V DC" for every pin after a run, shown in the tooltip.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToolTip))]
+    string? _biasInfo;
+
+    /// <summary>True when the circuit changed since the voltages were simulated: the tag turns grey.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToolTip))]
+    bool _isBiasStale;
+
+    public bool HasBiasTag => BiasText is not null && Part.Editor.ShowBias;
+
+    const double BiasWidth = 46, BiasHeight = 14;
+
+    /// <summary>
+    /// Top left of the 46 x 14 voltage tag, relative to the pin centre. It sits beside the wire
+    /// leaving the pin, or above the IN/OUT tag when the pin has one.
+    /// </summary>
+    public double BiasLeft => HasTag ? TagLeft + 16 - BiasWidth / 2 : Side switch
+    {
+        "Left" => -BiasWidth - 4,
+        "Right" => 4,
+        _ => 6,
+    };
+
+    public double BiasTop => HasTag ? TagTop - BiasHeight - 1 : Side switch
+    {
+        "Top" => -BiasHeight - 6,
+        "Bottom" => 6,
+        _ => -BiasHeight - 2,
+    };
+
+    internal void RefreshBiasVisibility() => OnPropertyChanged(nameof(HasBiasTag));
 
     [RelayCommand] void MarkInput() => Part.Editor.MarkInput(this);
     [RelayCommand] void MarkOutput() => Part.Editor.MarkOutput(this);
@@ -82,10 +126,17 @@ public partial class ConnectorViewModel : ObservableObject
         OnPropertyChanged(nameof(Side));
         OnPropertyChanged(nameof(TagLeft));
         OnPropertyChanged(nameof(TagTop));
+        OnPropertyChanged(nameof(BiasLeft));
+        OnPropertyChanged(nameof(BiasTop));
     }
 
     internal void RefreshAnchor() => OnPropertyChanged(nameof(Anchor));
-    internal void RefreshTitle() => OnPropertyChanged(nameof(Title));
+
+    internal void RefreshTitle()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(ToolTip));
+    }
 }
 
 /// <summary>A part on the canvas. Also what the property panel edits.</summary>
@@ -96,6 +147,7 @@ public partial class PartViewModel : ObservableObject
 
     static readonly Brush NormalBrush = Frozen(Color.FromRgb(0xDD, 0xDD, 0xDD));
     static readonly Brush ProblemBrush = Frozen(Color.FromRgb(0xFF, 0x55, 0x55));
+    static readonly Brush BiasWarningBrush = Frozen(Color.FromRgb(0xFF, 0xB3, 0x00));
 
     Point _location;
 
@@ -136,7 +188,16 @@ public partial class PartViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(Stroke))]
     bool _hasProblem;
 
-    public Brush Stroke => HasProblem ? ProblemBrush : NormalBrush;
+    /// <summary>The last run's bias check, for a transistor. Null for other parts and before a run.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Stroke), nameof(BiasToolTip))]
+    TransistorBias? _bias;
+
+    /// <summary>Hovering a transistor shows its bias verdict. Null shows no tooltip.</summary>
+    public string? BiasToolTip => Bias is null ? null : $"{Bias.Summary}\n{Bias.Hint}";
+
+    /// <summary>Red for a netlist problem, amber for a transistor the bias check flagged.</summary>
+    public Brush Stroke => HasProblem ? ProblemBrush : Bias?.IsFlagged == true ? BiasWarningBrush : NormalBrush;
 
     // ----- Drawing -----
 
@@ -481,6 +542,53 @@ public partial class EditorViewModel : ObservableObject
     {
         foreach (var p in Parts) p.HasProblem = false;
     }
+
+    /// <summary>Show the DC voltage tags on the canvas. The values stay either way.</summary>
+    [ObservableProperty] bool _showBias = true;
+
+    partial void OnShowBiasChanged(bool value)
+    {
+        foreach (var c in Parts.SelectMany(p => p.Connectors)) c.RefreshBiasVisibility();
+    }
+
+    /// <summary>True when the circuit changed since the bias was simulated.</summary>
+    [ObservableProperty] bool _isBiasStale;
+
+    partial void OnIsBiasStaleChanged(bool value)
+    {
+        foreach (var c in Parts.SelectMany(p => p.Connectors)) c.IsBiasStale = value;
+    }
+
+    /// <summary>Puts a run's DC voltages and bias verdicts on the canvas.</summary>
+    public void ShowBiasResult(
+        IReadOnlyDictionary<Pin, string> netOf, IReadOnlyDictionary<string, double> dcVoltages, IReadOnlyList<TransistorBias> report)
+    {
+        var tagPins = BiasCheck.LabelPins(Circuit, netOf).Values.ToHashSet();
+        var verdicts = report.ToDictionary(r => (Component)r.Transistor);
+        foreach (var part in Parts)
+        {
+            part.Bias = verdicts.GetValueOrDefault(part.Model);
+            foreach (var c in part.Connectors)
+            {
+                double? v = netOf.TryGetValue(c.Pin, out var net) ? BiasCheck.VoltageOf(net, dcVoltages) : null;
+                c.BiasInfo = v is { } dc ? $"net {net}: {FormatVolts(dc)} DC" : null;
+                c.BiasText = v is { } t && tagPins.Contains(c.Pin) ? FormatVolts(t) : null;
+                c.IsBiasStale = false;
+            }
+        }
+        IsBiasStale = false;
+    }
+
+    public void ClearBias()
+    {
+        foreach (var part in Parts)
+        {
+            part.Bias = null;
+            foreach (var c in part.Connectors) c.BiasText = c.BiasInfo = null;
+        }
+    }
+
+    static string FormatVolts(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " V";
 
     internal void OnSelectionChanged()
     {
