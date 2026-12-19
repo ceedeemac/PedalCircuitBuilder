@@ -1,6 +1,6 @@
 namespace PedalBoard.Core;
 
-/// <summary>Hand-written circuits used until the canvas can draw them.</summary>
+/// <summary>Circuits built in code until the canvas can draw them.</summary>
 public static class DemoCircuits
 {
     /// <summary>A low E string: fundamental plus two harmonics, 2 seconds.</summary>
@@ -12,24 +12,48 @@ public static class DemoCircuits
     ], NoteLengthSec: 2.0);
 
     /// <summary>RC low-pass, corner near 340 Hz (4.7k, 100n). Build plan step 2.</summary>
-    public static IEnumerable<string> RcLowPass() =>
-    [
-        "R1 in out 4.7k",
-        "C1 out 0 100n",
-    ];
+    public static Circuit RcLowPass()
+    {
+        var c = new Circuit();
+        var r1 = c.Add(new Resistor("R1", 4.7e3));
+        var c1 = c.Add(new Capacitor("C1", 100e-9));
+        var gnd = c.Add(new Ground());
 
-    /// <summary>One-transistor boost on a 9 V battery, from the architecture doc.</summary>
-    public static IEnumerable<string> TransistorBoost() =>
-    [
-        "VBAT vcc 0 DC 9",
-        "C1 in b 100n",
-        "R1 vcc b 390k",
-        "R2 b 0 47k",
-        "Q1 c b e Q2N3904",
-        "RC vcc c 10k",
-        "RE e 0 680",
-        "C2 c out 1u",
-        "RL out 0 100k",
-        ".model Q2N3904 NPN(IS=6.734f BF=416.4 VAF=74.03 RB=10 RC=1 CJE=4.493p CJC=3.638p TF=301.2p TR=239.5n)",
-    ];
+        c.Connect(r1.B, c1.A);
+        c.Connect(c1.B, gnd.Pin);
+
+        c.InputPin = r1.A;
+        c.OutputPin = r1.B;
+        return c;
+    }
+
+    /// <summary>
+    /// One-transistor boost on a 9 V battery, from the architecture doc. R1 and R2 put the
+    /// base near 1 V, which sets the collector near 4.3 V, about half the supply.
+    /// </summary>
+    public static Circuit TransistorBoost()
+    {
+        var c = new Circuit();
+        var bat = c.Add(new Battery("BAT", 9));
+        var c1 = c.Add(new Capacitor("C1", 100e-9));
+        var r1 = c.Add(new Resistor("R1", 390e3));
+        var r2 = c.Add(new Resistor("R2", 47e3));
+        var q1 = c.Add(new NpnTransistor("Q1", "2N3904"));
+        var rc = c.Add(new Resistor("RC", 10e3));
+        var re = c.Add(new Resistor("RE", 680));
+        var c2 = c.Add(new Capacitor("C2", 1e-6));
+        var rl = c.Add(new Resistor("RL", 100e3));
+        var gnd = c.Add(new Ground());
+
+        c.ConnectAll(bat.Plus, r1.A, rc.A);               // vcc
+        c.ConnectAll(c1.B, r1.B, r2.A, q1.Base);          // base
+        c.ConnectAll(q1.Collector, rc.B, c2.A);           // collector
+        c.Connect(q1.Emitter, re.A);                      // emitter
+        c.Connect(c2.B, rl.A);                            // output
+        c.ConnectAll(gnd.Pin, bat.Minus, r2.B, re.B, rl.B);
+
+        c.InputPin = c1.A;
+        c.OutputPin = c2.B;
+        return c;
+    }
 }

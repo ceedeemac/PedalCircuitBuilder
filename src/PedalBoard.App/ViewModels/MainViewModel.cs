@@ -8,7 +8,7 @@ using PedalBoard.Core;
 
 namespace PedalBoard.App.ViewModels;
 
-public record DemoChoice(string Name, Func<IEnumerable<string>> Lines)
+public record DemoChoice(string Name, Func<Circuit> Build)
 {
     public override string ToString() => Name;
 }
@@ -45,7 +45,7 @@ public partial class MainViewModel(ISimulator simulator, IAudioOutput audio) : O
         Status = $"Simulating {demo.Name}...";
         try
         {
-            DeckText = DeckWriter.Build(demo.Name, demo.Lines(), _signal);
+            DeckText = DeckWriter.Build(demo.Name, demo.Build(), _signal);
             var sw = System.Diagnostics.Stopwatch.StartNew();
             _last = await simulator.RunAsync(DeckText, "out");
             Log = _last.Log;
@@ -58,8 +58,15 @@ public partial class MainViewModel(ISimulator simulator, IAudioOutput audio) : O
         }
         catch (Exception ex)
         {
-            Log = ex is Spice.SimulationException se ? se.Log : ex.ToString();
-            Status = "Simulation failed: " + ex.Message;
+            Log = ex switch
+            {
+                Spice.SimulationException se => se.Log,
+                NetlistException ne => ne.Message,
+                _ => ex.ToString(),
+            };
+            Status = ex is NetlistException
+                ? "The circuit has problems. See the log."
+                : "Simulation failed: " + ex.Message;
         }
         finally { IsRunning = false; }
     }

@@ -5,8 +5,8 @@ namespace PedalBoard.Core;
 
 /// <summary>
 /// Writes the parts of a SPICE deck that come from the signal, not the drawing:
-/// the stacked SIN sources and the .tran line. The netlister (from the canvas) will
-/// supply the circuit lines in a later step.
+/// the stacked SIN sources and the .tran line. The circuit lines come from the
+/// drawing, through <see cref="Netlister"/>.
 /// </summary>
 public static class DeckWriter
 {
@@ -36,6 +36,14 @@ public static class DeckWriter
     {
         yield return ".options INTERP";
         yield return $".tran {F(1.0 / SampleRate)} {F(signal.NoteLengthSec)}";
+    }
+
+    /// <summary>Netlists a drawn circuit and assembles the full deck. Throws <see cref="NetlistException"/> if the circuit has problems.</summary>
+    public static string Build(string title, Circuit circuit, Signal signal)
+    {
+        var netlist = Netlister.Build(circuit);
+        if (!netlist.IsValid) throw new NetlistException(netlist.Problems);
+        return Build(title, netlist.Lines, signal);
     }
 
     /// <summary>Assembles a full deck from a title, circuit lines and the signal.</summary>

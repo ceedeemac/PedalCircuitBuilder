@@ -15,17 +15,89 @@ Tests: *Test > Run All Tests* in Visual Studio, or `dotnet test` from this folde
 
 | Project | What it holds |
 |---|---|
-| `src/PedalBoard.Core` | Domain model (`FreqDef`, `Signal`), `DeckWriter`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
+| `src/PedalBoard.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `Netlister`, `DeckWriter`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
 | `src/PedalBoard.Spice` | `NgSpiceEngine`: P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output. |
 | `src/PedalBoard.Audio` | `AudioPlayer` (NAudio playback and WAV export) and `SpectrumAnalyzer` (MathNet FFT). |
 | `src/PedalBoard.App` | WPF app: Nodify canvas, toolbar, waveform preview, deck and log panels. |
-| `tests/PedalBoard.Tests` | xUnit tests for the deck writer, plus real ngspice runs. |
+| `tests/PedalBoard.Tests` | xUnit tests for values, the netlister and the deck writer, plus real ngspice runs. |
 
 ## Where the build plan stands
 
-Done in the starter: step 1 (set up), step 2 (hello ngspice), step 3 (hear it).
+Done: step 1 (set up), step 2 (hello ngspice), step 3 (hear it) and step 4 (component
+model and netlister). Circuits are now parts and wires (`src/PedalBoard.Core/Circuits`):
+`Netlister` turns a `Circuit` into SPICE lines and reports wiring problems in plain words
+before ngspice sees them. The demo circuits are built from parts in `DemoCircuits`.
 The canvas currently shows three placeholder blocks to prove Nodify works.
-Next: step 4, the component model and netlister, then step 5, real parts on the canvas.
+Next: step 5, real parts on the canvas.
+
+## Git workflow
+
+The code lives in the private GitHub repo `ceedeemac/PedalBoardBuilder`.
+All work happens on a branch, goes in through a pull request, and is
+squash-merged: however many commits the branch has, it lands on top of `main`
+as a single commit, with no merge commit. GitHub deletes the branch after the merge.
+
+Run these in order from the project folder. `add-reverb-pedal` is an example
+branch name: use a new, descriptive name for each piece of work.
+
+1. Make sure `main` is up to date:
+
+   ```powershell
+   git switch main
+   git pull
+   ```
+
+2. Create the branch and switch to it:
+
+   ```powershell
+   git switch -c add-reverb-pedal
+   ```
+
+3. Make your changes, then commit them. Commit as often as you like; the commits
+   are combined into one when the branch is merged:
+
+   ```powershell
+   git add .
+   git commit -m "Add reverb pedal"
+   ```
+
+4. Push the branch to GitHub:
+
+   ```powershell
+   git push -u origin add-reverb-pedal
+   ```
+
+5. Open a pull request, then squash-merge it. GitHub combines the branch's
+   commits into one, adds it on top of `main`, and deletes its copy of the
+   branch automatically. Your local copy stays until step 7:
+
+   ```powershell
+   gh pr create --fill
+   gh pr merge --squash
+   ```
+
+6. Go back to `main` and pull the merged work:
+
+   ```powershell
+   git switch main
+   git pull
+   ```
+
+7. Remove the local branch and clear out references to deleted remote branches:
+
+   ```powershell
+   git branch -D add-reverb-pedal
+   git fetch --prune
+   ```
+
+   This is the step that deletes your local copy of the branch. It uses `-D`
+   (capital) because a squash merge puts a new commit on `main`, so
+   `git branch -d` would always refuse with "not fully merged". Only run it once
+   the pull request shows as merged on GitHub.
+
+The repo allows squash merges only and deletes merged branches on GitHub automatically.
+`main` is not locked against direct pushes (that needs GitHub Pro or a public
+repo), so always follow the steps above rather than pushing to `main`.
 
 ## ngspice
 

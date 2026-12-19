@@ -15,8 +15,8 @@ public class NgSpiceEngineTests
         var low  = new Signal([new FreqDef(100, 0.1, 0)], 0.1);
         var high = new Signal([new FreqDef(5000, 0.1, 0)], 0.1);
 
-        var rLow  = await NgSpiceEngine.Instance.RunAsync(DeckWriter.Build("RC low", DemoCircuits.RcLowPass(), low), "out");
-        var rHigh = await NgSpiceEngine.Instance.RunAsync(DeckWriter.Build("RC high", DemoCircuits.RcLowPass(), high), "out");
+        var rLow  = await NgSpiceEngine.Instance.RunAsync(DeckWriter.Build("RC low", ReferenceDecks.RcLowPass(), low), "out");
+        var rHigh = await NgSpiceEngine.Instance.RunAsync(DeckWriter.Build("RC high", ReferenceDecks.RcLowPass(), high), "out");
 
         // 0.1 s at 48 kHz on the INTERP grid.
         Assert.InRange(rLow.Time.Length, 4800, 4802);
@@ -32,7 +32,7 @@ public class NgSpiceEngineTests
     public async Task Transistor_boost_adds_gain()
     {
         var signal = new Signal([new FreqDef(440, 0.05, 0)], 0.1);
-        var r = await NgSpiceEngine.Instance.RunAsync(DeckWriter.Build("Boost", DemoCircuits.TransistorBoost(), signal), "out");
+        var r = await NgSpiceEngine.Instance.RunAsync(DeckWriter.Build("Boost", ReferenceDecks.TransistorBoost(), signal), "out");
 
         // Skip the first 20 ms while the coupling caps settle.
         var settled = r.Output.Skip(960).ToArray();
@@ -49,7 +49,7 @@ public class NgSpiceEngineTests
 
         // The engine must still work afterwards.
         var ok = await NgSpiceEngine.Instance.RunAsync(
-            DeckWriter.Build("after error", DemoCircuits.RcLowPass(), new Signal([new FreqDef(100, 0.1, 0)], 0.01)), "out");
+            DeckWriter.Build("after error", ReferenceDecks.RcLowPass(), new Signal([new FreqDef(100, 0.1, 0)], 0.01)), "out");
         Assert.NotEmpty(ok.Output);
     }
 }
