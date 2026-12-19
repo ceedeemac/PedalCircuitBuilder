@@ -18,17 +18,22 @@ Tests: *Test > Run All Tests* in Visual Studio, or `dotnet test` from this folde
 | `src/PedalBoard.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `Netlister`, `DeckWriter`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
 | `src/PedalBoard.Spice` | `NgSpiceEngine`: P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output. |
 | `src/PedalBoard.Audio` | `AudioPlayer` (NAudio playback and WAV export) and `SpectrumAnalyzer` (MathNet FFT). |
-| `src/PedalBoard.App` | WPF app: Nodify canvas, toolbar, waveform preview, deck and log panels. |
+| `src/PedalBoard.App` | WPF app: Nodify canvas with schematic parts, parts palette, property panel, toolbar, waveform preview, deck and log panels. |
 | `tests/PedalBoard.Tests` | xUnit tests for values, the netlister and the deck writer, plus real ngspice runs. |
 
 ## Where the build plan stands
 
-Done: step 1 (set up), step 2 (hello ngspice), step 3 (hear it) and step 4 (component
-model and netlister). Circuits are now parts and wires (`src/PedalBoard.Core/Circuits`):
-`Netlister` turns a `Circuit` into SPICE lines and reports wiring problems in plain words
-before ngspice sees them. The demo circuits are built from parts in `DemoCircuits`.
-The canvas currently shows three placeholder blocks to prove Nodify works.
-Next: step 5, real parts on the canvas.
+Done: step 1 (set up), step 2 (hello ngspice), step 3 (hear it), step 4 (component
+model and netlister) and step 5 (canvas). Circuits are parts and wires
+(`src/PedalBoard.Core/Circuits`): `Netlister` turns a `Circuit` into SPICE lines and
+reports wiring problems in plain words before ngspice sees them.
+
+The canvas edits a real `Circuit`. Drag parts in from the palette, drag from pin to pin
+to wire them, press R to rotate and Delete to remove, Alt+click a wire to delete it, and
+right-click a pin to mark it IN or OUT. The property panel edits the selected part's name,
+value, part number or pot wiper. Run simulates what's on the canvas, and parts with
+problems turn red. Load demo puts a demo circuit on the canvas to edit.
+Next: step 6, the full loop (freqDef editor and waveform view).
 
 ## Git workflow
 

@@ -2,21 +2,31 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:nodify="https://miroiu.github.io/nodify"
+        xmlns:core="clr-namespace:PedalBoard.Core;assembly=PedalBoard.Core"
         xmlns:vm="clr-namespace:PedalBoard.App.ViewModels"
-        Title="The Pedal Board Builder" Width="1200" Height="800"
+        Title="The Pedal Board Builder" Width="1400" Height="900"
         Background="#1E1E1E" Foreground="#DDD">
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <SolidColorBrush x:Key="WireBrush" Color="#6CF" />
         <Style TargetType="Button">
             <Setter Property="Margin" Value="4,0" />
             <Setter Property="Padding" Value="12,4" />
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,10,0,2" />
+            <Setter Property="Foreground" Value="#AAA" />
         </Style>
     </Window.Resources>
 
     <DockPanel>
         <!-- Toolbar -->
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8">
-            <TextBlock Text="Demo circuit:" VerticalAlignment="Center" Margin="0,0,6,0" />
-            <ComboBox Width="200" ItemsSource="{Binding Demos}" SelectedItem="{Binding SelectedDemo}" SelectedIndex="0" />
+            <TextBlock Text="Demo:" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox Width="200" ItemsSource="{Binding Demos}" SelectedItem="{Binding SelectedDemo}" />
+            <Button Content="Load demo" Command="{Binding LoadDemoCommand}" />
+            <Button Content="Clear canvas" Command="{Binding ClearCanvasCommand}" />
+            <Separator Margin="8,0" />
             <Button Content="Run" Command="{Binding RunCommand}" />
             <Button Content="Play Input" Command="{Binding PlayInputCommand}" />
             <Button Content="Play Output" Command="{Binding PlayOutputCommand}" />
@@ -44,43 +54,212 @@
                 <TextBox Text="{Binding DeckText, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas"
                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
             </GroupBox>
-            <GroupBox Grid.Column="2" Header="ngspice log" Foreground="#DDD">
-                <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas"
-                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
+            <GroupBox Grid.Column="2" Header="ngspice log and problems" Foreground="#DDD">
+                <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto" />
             </GroupBox>
         </Grid>
 
-        <!-- Canvas (placeholder nodes until the parts palette exists) -->
-        <nodify:NodifyEditor DataContext="{Binding Editor}"
+        <!-- Left: parts palette. Click to place in the middle of the view, or drag onto the canvas. -->
+        <GroupBox DockPanel.Dock="Left" Width="160" Margin="8,0,0,8" Header="Parts" Foreground="#DDD">
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding Palette}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type core:PartKind}">
+                            <Button Content="{Binding Name}" Tag="{Binding}" Margin="0,2" HorizontalContentAlignment="Left"
+                                    Click="Palette_Click"
+                                    PreviewMouseLeftButtonDown="Palette_PreviewMouseLeftButtonDown"
+                                    PreviewMouseMove="Palette_PreviewMouseMove" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Foreground="#999" FontSize="11"
+                           Text="Drag from pin to pin to wire. R rotates, Delete removes. Right-click a pin to mark it IN or OUT. Alt+click a wire to delete it." />
+            </StackPanel>
+        </GroupBox>
+
+        <!-- Right: property panel for the selected part -->
+        <GroupBox DockPanel.Dock="Right" Width="230" Margin="0,0,8,8" Header="Properties" Foreground="#DDD">
+            <Grid>
+                <TextBlock Text="Select one part to edit it." Foreground="#999" TextWrapping="Wrap"
+                           Visibility="{Binding Editor.HasNoSelectedPart, Converter={StaticResource BoolToVis}}" />
+                <StackPanel DataContext="{Binding Editor.SelectedPart}"
+                            Visibility="{Binding DataContext.Editor.HasSelectedPart, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding KindName}" FontWeight="Bold" FontSize="14" />
+
+                    <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+                    <TextBox Text="{Binding RefDes, UpdateSourceTrigger=LostFocus}" />
+
+                    <StackPanel Visibility="{Binding HasValue, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Style="{StaticResource FieldLabel}">
+                            <Run Text="Value (" /><Run Text="{Binding ValueUnit, Mode=OneWay}" /><Run Text=")" />
+                        </TextBlock>
+                        <TextBox Text="{Binding ValueText, UpdateSourceTrigger=PropertyChanged, Delay=300}" />
+                        <TextBlock Text="{Binding ValueError}" Foreground="#F77" TextWrapping="Wrap" FontSize="11" />
+                        <TextBlock Text="Examples: 4k7, 100n, 2.2u, 1M" Foreground="#888" FontSize="11" />
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding HasPartNumber, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="Part number" Style="{StaticResource FieldLabel}" />
+                        <ComboBox ItemsSource="{Binding PartNumbers}" SelectedItem="{Binding PartNumber}" />
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding HasWiper, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="Wiper" Style="{StaticResource FieldLabel}" />
+                        <Slider Minimum="0" Maximum="1" Value="{Binding Wiper}" SmallChange="0.01" LargeChange="0.1" />
+                        <TextBlock Text="{Binding WiperPercent}" Foreground="#AAA" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </GroupBox>
+
+        <!-- Canvas -->
+        <nodify:NodifyEditor x:Name="CanvasEditor"
+                             DataContext="{Binding Editor}"
                              ItemsSource="{Binding Parts}"
                              Connections="{Binding Wires}"
-                             GridCellSize="10">
+                             GridCellSize="20"
+                             ConnectionCompletedCommand="{Binding ConnectCommand}"
+                             RemoveConnectionCommand="{Binding RemoveWireCommand}"
+                             DisconnectConnectorCommand="{Binding DisconnectPinCommand}"
+                             AllowDrop="True" DragOver="Canvas_DragOver" Drop="Canvas_Drop"
+                             PreviewKeyDown="Canvas_PreviewKeyDown">
+            <nodify:NodifyEditor.Background>
+                <!-- A dot on every grid point, where pins land. -->
+                <DrawingBrush TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,20,20"
+                              Transform="{Binding ViewportTransform, ElementName=CanvasEditor}">
+                    <DrawingBrush.Drawing>
+                        <DrawingGroup>
+                            <GeometryDrawing Brush="#1E1E1E">
+                                <GeometryDrawing.Geometry>
+                                    <RectangleGeometry Rect="0,0,20,20" />
+                                </GeometryDrawing.Geometry>
+                            </GeometryDrawing>
+                            <GeometryDrawing Brush="#444">
+                                <GeometryDrawing.Geometry>
+                                    <EllipseGeometry Center="0,0" RadiusX="1.2" RadiusY="1.2" />
+                                </GeometryDrawing.Geometry>
+                            </GeometryDrawing>
+                        </DrawingGroup>
+                    </DrawingBrush.Drawing>
+                </DrawingBrush>
+            </nodify:NodifyEditor.Background>
+
+            <nodify:NodifyEditor.InputBindings>
+                <KeyBinding Key="R" Command="{Binding RotateSelectedCommand}" />
+            </nodify:NodifyEditor.InputBindings>
+
             <nodify:NodifyEditor.ItemContainerStyle>
                 <Style TargetType="{x:Type nodify:ItemContainer}" BasedOn="{StaticResource {x:Type nodify:ItemContainer}}">
-                    <Setter Property="Location" Value="{Binding Location}" />
+                    <Setter Property="Location" Value="{Binding Location, Mode=TwoWay}" />
+                    <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                    <!-- Nodify's own template makes the whole 120 x 120 box clickable, which hides
+                         wires that pass near a part. This one only draws the selection outline, so
+                         clicks land on the part's body (its HitArea), its pins, or whatever is behind. -->
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="{x:Type nodify:ItemContainer}">
+                                <Grid>
+                                    <Border x:Name="Outline" BorderThickness="1.5" CornerRadius="4"
+                                            BorderBrush="Transparent" IsHitTestVisible="False" />
+                                    <ContentPresenter />
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Outline" Property="BorderBrush" Value="Orange" />
+                                    </Trigger>
+                                    <Trigger Property="IsPreviewingSelection" Value="True">
+                                        <Setter TargetName="Outline" Property="BorderBrush" Value="Orange" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
                 </Style>
             </nodify:NodifyEditor.ItemContainerStyle>
+
             <nodify:NodifyEditor.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:PartViewModel}">
-                    <nodify:Node Header="{Binding Title}" Input="{Binding Inputs}" Output="{Binding Outputs}">
-                        <nodify:Node.InputConnectorTemplate>
-                            <DataTemplate DataType="{x:Type vm:ConnectorViewModel}">
-                                <nodify:NodeInput Header="{Binding Title}" IsConnected="{Binding IsConnected}"
-                                                  Anchor="{Binding Anchor, Mode=OneWayToSource}" />
-                            </DataTemplate>
-                        </nodify:Node.InputConnectorTemplate>
-                        <nodify:Node.OutputConnectorTemplate>
-                            <DataTemplate DataType="{x:Type vm:ConnectorViewModel}">
-                                <nodify:NodeOutput Header="{Binding Title}" IsConnected="{Binding IsConnected}"
-                                                   Anchor="{Binding Anchor, Mode=OneWayToSource}" />
-                            </DataTemplate>
-                        </nodify:Node.OutputConnectorTemplate>
-                    </nodify:Node>
+                    <Canvas Width="120" Height="120">
+                        <!-- Only the body grabs the part, so wires passing near it stay clickable. -->
+                        <Path Data="{Binding HitArea}" Fill="Transparent" />
+                        <Path Data="{Binding SymbolLines}" Stroke="{Binding Stroke}" StrokeThickness="2"
+                              StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Path Data="{Binding SymbolFill}" Fill="{Binding Stroke}" />
+
+                        <StackPanel Canvas.Left="{Binding LabelLeft}" Canvas.Top="{Binding LabelTop}" Width="64"
+                                    Visibility="{Binding HasLabel, Converter={StaticResource BoolToVis}}" IsHitTestVisible="False">
+                            <TextBlock Text="{Binding RefDes}" TextAlignment="Center" FontSize="11" FontWeight="Bold" Foreground="{Binding Stroke}" />
+                            <TextBlock Text="{Binding ValueLabel}" TextAlignment="Center" FontSize="11" Foreground="#AAA" />
+                        </StackPanel>
+
+                        <ItemsControl ItemsSource="{Binding Connectors}" Width="120" Height="120">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <Canvas />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                    <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ConnectorViewModel}">
+                                    <!-- Zero-size canvas at the pin centre. -->
+                                    <Canvas>
+                                        <nodify:Connector Canvas.Left="-6" Canvas.Top="-6" Width="12" Height="12"
+                                                          IsConnected="{Binding IsConnected}" ToolTip="{Binding Title}"
+                                                          HasCustomContextMenu="True">
+                                            <nodify:Connector.Template>
+                                                <ControlTemplate TargetType="{x:Type nodify:Connector}">
+                                                    <Ellipse x:Name="Dot" Fill="Transparent" Stroke="{StaticResource WireBrush}" StrokeThickness="1.5" />
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsConnected" Value="True">
+                                                            <Setter TargetName="Dot" Property="Fill" Value="{StaticResource WireBrush}" />
+                                                            <Setter TargetName="Dot" Property="Margin" Value="2" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Dot" Property="Fill" Value="White" />
+                                                            <Setter TargetName="Dot" Property="Margin" Value="0" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </nodify:Connector.Template>
+                                            <nodify:Connector.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Mark as input (IN)" Command="{Binding MarkInputCommand}" />
+                                                    <MenuItem Header="Mark as output (OUT)" Command="{Binding MarkOutputCommand}" />
+                                                    <MenuItem Header="Clear IN/OUT mark" Command="{Binding ClearMarkCommand}"
+                                                              Visibility="{Binding HasTag, Converter={StaticResource BoolToVis}}" />
+                                                    <Separator />
+                                                    <MenuItem Header="Remove wires on this pin" Command="{Binding DisconnectCommand}" />
+                                                </ContextMenu>
+                                            </nodify:Connector.ContextMenu>
+                                        </nodify:Connector>
+                                        <Border Canvas.Left="{Binding TagLeft}" Canvas.Top="{Binding TagTop}" Width="32" Height="16"
+                                                CornerRadius="3" Background="#C80" IsHitTestVisible="False"
+                                                Visibility="{Binding HasTag, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding Tag}" FontSize="10" FontWeight="Bold" Foreground="Black"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                    </Canvas>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Canvas>
                 </DataTemplate>
             </nodify:NodifyEditor.ItemTemplate>
+
             <nodify:NodifyEditor.ConnectionTemplate>
                 <DataTemplate DataType="{x:Type vm:WireViewModel}">
-                    <nodify:StepConnection Source="{Binding Source.Anchor}" Target="{Binding Target.Anchor}" />
+                    <nodify:StepConnection Source="{Binding Source.Anchor}" Target="{Binding Target.Anchor}"
+                                           SourcePosition="{Binding Source.Side}" TargetPosition="{Binding Target.Side}"
+                                           SourceOffset="0,0" TargetOffset="0,0" SourceOffsetMode="None" TargetOffsetMode="None"
+                                           ArrowEnds="None" Spacing="0"
+                                           Stroke="{StaticResource WireBrush}" StrokeThickness="2"
+                                           ToolTip="Alt+click to delete this wire" />
                 </DataTemplate>
             </nodify:NodifyEditor.ConnectionTemplate>
         </nodify:NodifyEditor>

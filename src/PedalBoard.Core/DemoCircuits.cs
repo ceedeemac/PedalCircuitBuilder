@@ -1,6 +1,6 @@
 namespace PedalBoard.Core;
 
-/// <summary>Circuits built in code until the canvas can draw them.</summary>
+/// <summary>Example circuits, laid out on the grid so the canvas can show them.</summary>
 public static class DemoCircuits
 {
     /// <summary>A low E string: fundamental plus two harmonics, 2 seconds.</summary>
@@ -18,6 +18,10 @@ public static class DemoCircuits
         var r1 = c.Add(new Resistor("R1", 4.7e3));
         var c1 = c.Add(new Capacitor("C1", 100e-9));
         var gnd = c.Add(new Ground());
+
+        r1.Position = new(4, 4);
+        c1.Position = new(9, 7); c1.Rotation = 90;
+        gnd.Position = new(9, 11);
 
         c.Connect(r1.B, c1.A);
         c.Connect(c1.B, gnd.Pin);
@@ -44,6 +48,17 @@ public static class DemoCircuits
         var c2 = c.Add(new Capacitor("C2", 1e-6));
         var rl = c.Add(new Resistor("RL", 100e3));
         var gnd = c.Add(new Ground());
+
+        bat.Position = new(2, 12);
+        c1.Position = new(8, 12);
+        r1.Position = new(14, 7); r1.Rotation = 90;
+        r2.Position = new(14, 17); r2.Rotation = 90;
+        q1.Position = new(20, 12);
+        rc.Position = new(22, 5); rc.Rotation = 90;
+        re.Position = new(22, 19); re.Rotation = 90;
+        c2.Position = new(28, 10);
+        rl.Position = new(32, 15); rl.Rotation = 90;
+        gnd.Position = new(14, 24);
 
         c.ConnectAll(bat.Plus, r1.A, rc.A);               // vcc
         c.ConnectAll(c1.B, r1.B, r2.A, q1.Base);          // base

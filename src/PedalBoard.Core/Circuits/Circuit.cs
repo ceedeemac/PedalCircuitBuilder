@@ -34,4 +34,33 @@ public sealed class Circuit
     {
         foreach (var p in others) Connect(first, p);
     }
+
+    /// <summary>Removes a wire. Returns false if it wasn't in the circuit.</summary>
+    public bool Disconnect(Wire wire) => Wires.Remove(wire);
+
+    /// <summary>
+    /// Removes a part, every wire on its pins, and the input or output mark if it was on one of them.
+    /// Returns the wires it removed.
+    /// </summary>
+    public IReadOnlyList<Wire> Remove(Component component)
+    {
+        Components.Remove(component);
+        var wires = Wires.Where(w => w.From.Owner == component || w.To.Owner == component).ToList();
+        foreach (var w in wires) Wires.Remove(w);
+        if (InputPin?.Owner == component) InputPin = null;
+        if (OutputPin?.Owner == component) OutputPin = null;
+        return wires;
+    }
+
+    /// <summary>
+    /// The first free reference designator for a prefix: R1 if there are no resistors,
+    /// R3 if R1 and R2 are taken, R2 if only R1 and R3 are.
+    /// </summary>
+    public string NextRefDes(string prefix)
+    {
+        var taken = Components.Select(c => c.RefDes).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int n = 1;
+        while (taken.Contains(prefix + n)) n++;
+        return prefix + n;
+    }
 }

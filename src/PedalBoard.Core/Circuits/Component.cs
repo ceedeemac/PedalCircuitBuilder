@@ -1,7 +1,23 @@
 namespace PedalBoard.Core;
 
 /// <summary>A point on the canvas grid, in grid units (not pixels).</summary>
-public readonly record struct GridPoint(int X, int Y);
+public readonly record struct GridPoint(int X, int Y)
+{
+    public static GridPoint operator +(GridPoint a, GridPoint b) => new(a.X + b.X, a.Y + b.Y);
+
+    /// <summary>
+    /// Turns the point clockwise about the origin by 0, 90, 180 or 270 degrees.
+    /// Clockwise as seen on screen, where Y grows downwards.
+    /// </summary>
+    public GridPoint Rotate(int degrees) => degrees switch
+    {
+        0 => this,
+        90 => new(-Y, X),
+        180 => new(-X, -Y),
+        270 => new(Y, -X),
+        _ => throw new ArgumentOutOfRangeException(nameof(degrees), degrees, "Rotation must be 0, 90, 180 or 270."),
+    };
+}
 
 /// <summary>One terminal of a part. Wires join pins; the netlister turns joined pins into nets.</summary>
 public sealed class Pin
@@ -56,6 +72,19 @@ public abstract class Component
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), value, "Rotation must be 0, 90, 180 or 270.");
     }
+
+    /// <summary>Turns the part a quarter turn clockwise.</summary>
+    public void RotateClockwise() => Rotation = (Rotation + 90) % 360;
+
+    /// <summary>Where a pin sits relative to the part's position, after rotation.</summary>
+    public GridPoint PinOffset(Pin pin) => OwnPin(pin).Offset.Rotate(Rotation);
+
+    /// <summary>Where a pin sits on the grid, after rotation.</summary>
+    public GridPoint PinLocation(Pin pin) => Position + PinOffset(pin);
+
+    Pin OwnPin(Pin pin) => pin.Owner == this
+        ? pin
+        : throw new ArgumentException($"Pin {pin} belongs to {pin.Owner.RefDes}, not {RefDes}.", nameof(pin));
 
     public IReadOnlyList<Pin> Pins => _pins;
 

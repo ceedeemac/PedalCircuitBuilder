@@ -13,9 +13,22 @@ public record DemoChoice(string Name, Func<Circuit> Build)
     public override string ToString() => Name;
 }
 
-public partial class MainViewModel(ISimulator simulator, IAudioOutput audio) : ObservableObject
+public partial class MainViewModel : ObservableObject
 {
+    readonly ISimulator simulator;
+    readonly IAudioOutput audio;
+
+    public MainViewModel(ISimulator simulator, IAudioOutput audio)
+    {
+        this.simulator = simulator;
+        this.audio = audio;
+        // Run needs something to simulate, so it follows the parts on the canvas.
+        Editor.Parts.CollectionChanged += (_, _) => RunCommand.NotifyCanExecuteChanged();
+    }
+
     public EditorViewModel Editor { get; } = new();
+
+    public IReadOnlyList<PartKind> Palette => PartCatalog.All;
 
     public IReadOnlyList<DemoChoice> Demos { get; } =
     [
@@ -24,9 +37,26 @@ public partial class MainViewModel(ISimulator simulator, IAudioOutput audio) : O
     ];
 
     [ObservableProperty] DemoChoice? _selectedDemo;
+
+    /// <summary>Puts the selected demo (the first one if none is picked) on the canvas.</summary>
+    [RelayCommand]
+    public void LoadDemo()
+    {
+        var demo = SelectedDemo ??= Demos[0];
+        Editor.Load(demo.Build());
+        Status = $"Loaded {demo.Name}. Edit it, then press Run.";
+    }
+
+    [RelayCommand]
+    void ClearCanvas()
+    {
+        Editor.Load(new Circuit());
+        Status = "Empty canvas. Drag parts in from the palette.";
+    }
+
     [ObservableProperty] string _deckText = "";
     [ObservableProperty] string _log = "";
-    [ObservableProperty] string _status = "Pick a demo circuit and press Run.";
+    [ObservableProperty] string _status = "Drag parts from the palette, wire their pins, right-click pins to mark IN and OUT, then press Run.";
     [ObservableProperty] PointCollection _inputWave = [];
     [ObservableProperty] PointCollection _outputWave = [];
 
@@ -40,12 +70,13 @@ public partial class MainViewModel(ISimulator simulator, IAudioOutput audio) : O
     [RelayCommand(CanExecute = nameof(CanRun))]
     async Task RunAsync()
     {
-        var demo = SelectedDemo ?? Demos[0];
         IsRunning = true;
-        Status = $"Simulating {demo.Name}...";
+        Editor.ClearProblems();
+        DeckText = "";   // so a deck from an earlier run is never shown next to this run's problems
+        Status = "Simulating the circuit on the canvas...";
         try
         {
-            DeckText = DeckWriter.Build(demo.Name, demo.Build(), _signal);
+            DeckText = DeckWriter.Build("Canvas circuit", Editor.Circuit, _signal);
             var sw = System.Diagnostics.Stopwatch.StartNew();
             _last = await simulator.RunAsync(DeckText, "out");
             Log = _last.Log;
@@ -58,6 +89,7 @@ public partial class MainViewModel(ISimulator simulator, IAudioOutput audio) : O
         }
         catch (Exception ex)
         {
+            if (ex is NetlistException problems) Editor.ShowProblems(problems.Problems);
             Log = ex switch
             {
                 Spice.SimulationException se => se.Log,
@@ -65,12 +97,12 @@ public partial class MainViewModel(ISimulator simulator, IAudioOutput audio) : O
                 _ => ex.ToString(),
             };
             Status = ex is NetlistException
-                ? "The circuit has problems. See the log."
+                ? "The circuit has problems. The log says what is wrong, and the parts involved are red."
                 : "Simulation failed: " + ex.Message;
         }
         finally { IsRunning = false; }
     }
-    bool CanRun() => !IsRunning;
+    bool CanRun() => !IsRunning && Editor.Parts.Count > 0;
 
     [RelayCommand(CanExecute = nameof(HasResult))]
     void PlayInput() => audio.Play(_last!.Input, DeckWriter.SampleRate);
