@@ -102,6 +102,14 @@ public partial class FreqDefEditorViewModel : ObservableObject
         NoteLength = new NumberField(2.0, SignalRules.CheckNoteLength, OnNoteLengthChanged);
         Load(Presets[0].Signal);
         _selectedPreset = Presets[0];
+
+        // Ready on E major, open, but nothing loaded: the first pick in the Chord row loads it.
+        _chordRoot = "E";
+        _chordType = "major";
+        RefreshChord(load: false);
+        _chordSync = true;
+        SelectedShape = null;
+        _chordSync = false;
     }
 
     /// <summary>Raised after any change to the note, valid or not.</summary>
@@ -117,7 +125,110 @@ public partial class FreqDefEditorViewModel : ObservableObject
 
     partial void OnSelectedPresetChanged(SignalPresets.Preset? value)
     {
-        if (value is not null && !_loading) Load(value.Signal);
+        if (value is null || _loading) return;
+        Load(value.Signal);
+        ClearShape();
+    }
+
+    // ---- Chord row: a chord from the chords-db library, strummed --------------------------
+
+    bool _chordSync;
+
+    /// <summary>Roots that have a fingering of the chosen type and kind (open or barre).</summary>
+    [ObservableProperty] IReadOnlyList<string> _chordRoots = [];
+
+    /// <summary>The common types, or every type with "Show all types", that some root can play this way.</summary>
+    [ObservableProperty] IReadOnlyList<string> _chordTypes = [];
+
+    /// <summary>The fingerings of the chosen chord: one open shape, or barres up the neck.</summary>
+    [ObservableProperty] IReadOnlyList<ChordShape> _chordShapes = [];
+
+    [ObservableProperty] string? _chordRoot;
+    [ObservableProperty] string? _chordType;
+    [ObservableProperty] ChordShape? _selectedShape;
+
+    /// <summary>The Open | Barre toggle: false is open shapes.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOpen))]
+    bool _isBarre;
+
+    public bool IsOpen
+    {
+        get => !IsBarre;
+        set => IsBarre = !value;
+    }
+
+    [ObservableProperty] bool _showAllTypes;
+
+    ChordShapeKind ChordKind => IsBarre ? ChordShapeKind.Barre : ChordShapeKind.Open;
+
+    partial void OnChordRootChanged(string? value) { if (!_chordSync && value is not null) RefreshChord(load: true); }
+    partial void OnChordTypeChanged(string? value) { if (!_chordSync && value is not null) RefreshChord(load: true); }
+    partial void OnIsBarreChanged(bool value) { if (!_chordSync) RefreshChord(load: true); }
+
+    /// <summary>Only changes the Type list, unless the chosen type drops out of it.</summary>
+    partial void OnShowAllTypesChanged(bool value) { if (!_chordSync) RefreshChord(load: false); }
+
+    partial void OnSelectedShapeChanged(ChordShape? value)
+    {
+        if (!_chordSync && value is not null) LoadChord(value);
+    }
+
+    /// <summary>
+    /// Rebuilds the Type, Root and Shape lists for the toggle, keeping each choice that is still
+    /// possible and picking the first one that is when it isn't. Loads the chord if
+    /// <paramref name="load"/> is set or the chosen type had to change.
+    /// </summary>
+    void RefreshChord(bool load)
+    {
+        var kind = ChordKind;
+        var previousShape = SelectedShape?.Label;
+        ChordShape? shape;
+        bool typeReplaced = false;
+        _chordSync = true;
+        try
+        {
+            var types = (ShowAllTypes ? ChordLibrary.AllTypes : ChordLibrary.CommonTypes)
+                .Where(t => ChordLibrary.Roots.Any(r => ChordLibrary.Has(r, t, kind)))
+                .ToList();
+            var wantedType = ChordType;
+            ChordTypes = types;
+            if (wantedType is null || !types.Contains(wantedType))
+            {
+                wantedType = types.Contains("major") ? "major" : types.FirstOrDefault();
+                typeReplaced = true;
+            }
+            ChordType = wantedType;
+
+            var wantedRoot = ChordRoot;
+            var roots = wantedType is null ? [] : ChordLibrary.Roots.Where(r => ChordLibrary.Has(r, wantedType, kind)).ToList();
+            ChordRoots = roots;
+            if (wantedRoot is null || !roots.Contains(wantedRoot)) wantedRoot = roots.FirstOrDefault();
+            ChordRoot = wantedRoot;
+
+            var shapes = wantedRoot is null || wantedType is null ? [] : ChordLibrary.Shapes(wantedRoot, wantedType, kind);
+            ChordShapes = shapes;
+            shape = shapes.FirstOrDefault(s => s.Label == previousShape) ?? shapes.FirstOrDefault();
+            SelectedShape = shape;
+        }
+        finally { _chordSync = false; }
+
+        if ((load || typeReplaced) && shape is not null) LoadChord(shape);
+    }
+
+    void LoadChord(ChordShape shape)
+    {
+        Load(ChordLibrary.ToSignal(shape));
+        _loading = true;
+        SelectedPreset = null;
+        _loading = false;
+    }
+
+    void ClearShape()
+    {
+        _chordSync = true;
+        SelectedShape = null;
+        _chordSync = false;
     }
 
     /// <summary>The note as typed, or null if any box has a problem.</summary>
@@ -189,6 +300,7 @@ public partial class FreqDefEditorViewModel : ObservableObject
         _loading = true;
         SelectedPreset = null;
         _loading = false;
+        ClearShape();
     }
 
     void Update()

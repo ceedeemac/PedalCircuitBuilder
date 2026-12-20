@@ -22,4 +22,15 @@
     </None>
   </ItemGroup>
 
+  <!--
+    Guitar chord fingerings from chords-db (MIT, see Chords\LICENSE-chords-db.txt).
+    Embedded in the assembly so the chord picker and the tests never need a file path.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Chords\guitar.json" LogicalName="PedalCircuit.Core.Chords.guitar.json" />
+    <None Include="Chords\LICENSE-chords-db.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

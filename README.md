@@ -65,7 +65,12 @@ battery and ground), plus the 2N2222 and a red LED. The TL072 is Texas Instrumen
 the JRC4558 is a macromodel of the same form built from its datasheet figures. Both use B sources
 in place of POLY, which this ngspice build can't run without its code models.
 
-Next: reusable blocks (save a group of parts, such as a tone stack, to reuse).
+To do:
+
+- Reusable blocks (save a group of parts, such as a tone stack, to reuse).
+- Input Signals: drop the "Open E chord" preset, now that the Chord row makes the same chord.
+  Keep Low E string, A string, E5 power chord and 440 Hz test tone, and rename the "Preset"
+  list to "Test signal" so it reads as separate from the chords.
 
 ## Git workflow
 

@@ -111,6 +111,26 @@
                         <TextBlock Text="s" VerticalAlignment="Center" Margin="4,0,0,0" />
                     </StackPanel>
 
+                    <!-- Chord row: a guitar chord from the chords-db library, strummed down -->
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
+                        <TextBlock Text="Chord:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox Width="52" ItemsSource="{Binding ChordRoots}" SelectedItem="{Binding ChordRoot}"
+                                  ToolTip="Root note. With Open on, only roots that have an open shape for this type are listed." />
+                        <ComboBox Width="86" Margin="4,0,0,0" ItemsSource="{Binding ChordTypes}" SelectedItem="{Binding ChordType}"
+                                  ToolTip="Chord type" />
+                        <ComboBox Width="128" Margin="4,0,0,0" ItemsSource="{Binding ChordShapes}" SelectedItem="{Binding SelectedShape}"
+                                  ToolTip="Fingering. Picking one fills the rows with one partial per string, 10 ms apart like a downstrum." />
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="48,0,0,6">
+                        <RadioButton Content="Open chords" GroupName="ChordOpen" IsChecked="{Binding IsOpen}" Foreground="#DDD"
+                                     VerticalAlignment="Center" ToolTip="Shapes near the nut that ring open strings" />
+                        <RadioButton Content="Barre chords" GroupName="ChordBarre" IsChecked="{Binding IsBarre}" Foreground="#DDD"
+                                     VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Shapes with a finger barred across the strings" />
+                        <CheckBox Content="Show all types" IsChecked="{Binding ShowAllTypes}" Foreground="#DDD"
+                                  VerticalAlignment="Center" Margin="16,0,0,0"
+                                  ToolTip="List every chord type in the library (slash chords, jazz extensions), not just the common ones" />
+                    </StackPanel>
+
                     <Grid DockPanel.Dock="Top" Margin="0,0,18,2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="22" />
