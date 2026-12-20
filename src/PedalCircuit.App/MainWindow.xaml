@@ -47,6 +47,7 @@
         <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
         <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
         <KeyBinding Gesture="Ctrl+Shift+Z" Command="{Binding RedoCommand}" />
+        <KeyBinding Gesture="Ctrl+B" Command="{Binding SaveAsBlockCommand}" />
     </Window.InputBindings>
 
     <DockPanel>
@@ -272,6 +273,7 @@
 
         <!-- Left: parts palette. Click to place in the middle of the view, or drag onto the canvas. -->
         <GroupBox DockPanel.Dock="Left" Width="160" Margin="8,0,0,8" Header="Parts" Foreground="#DDD">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <ItemsControl ItemsSource="{Binding Palette}">
                     <ItemsControl.ItemTemplate>
@@ -283,9 +285,41 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <!-- Reusable blocks: saved groups of parts, placed like a single part. -->
+                <TextBlock Text="Blocks" FontWeight="Bold" Margin="0,12,0,2" />
+                <ItemsControl ItemsSource="{Binding Blocks}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type core:PartKind}">
+                            <Button Content="{Binding Name}" Tag="{Binding}" Margin="0,2" HorizontalContentAlignment="Left"
+                                    Foreground="#7CF" ToolTip="Click or drag onto the canvas. Right-click to remove it from the palette."
+                                    Click="Palette_Click"
+                                    PreviewMouseLeftButtonDown="Palette_PreviewMouseLeftButtonDown"
+                                    PreviewMouseMove="Palette_PreviewMouseMove">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Remove from palette..." Click="RemoveBlock_Click" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="None yet. Select some parts and press Save as block." Foreground="#888" FontSize="11"
+                           TextWrapping="Wrap" Visibility="{Binding HasNoBlocks, Converter={StaticResource BoolToVis}}" />
+                <Button Content="Save as block..." Command="{Binding SaveAsBlockCommand}" Margin="0,6,0,2"
+                        ToolTip="Save the selected parts as a block in the palette, to reuse in any design (Ctrl+B)" />
+                <StackPanel Orientation="Horizontal" Margin="0,2">
+                    <Button Content="Folder" Command="{Binding OpenBlocksFolderCommand}" Margin="0,0,4,0" Padding="6,2"
+                            ToolTip="{Binding BlocksFolder}" />
+                    <Button Content="Reload" Command="{Binding ReloadBlocksCommand}" Margin="0" Padding="6,2"
+                            ToolTip="Read the blocks folder again, after copying block files into it" />
+                </StackPanel>
+
                 <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Foreground="#999" FontSize="11"
                            Text="Drag from pin to pin to wire. R rotates, Delete removes. Right-click a pin to mark it IN or OUT. Alt+click a wire to delete it. Double-click a wire to bend it; drag a bend to move it, double-click it to remove it." />
             </StackPanel>
+            </ScrollViewer>
         </GroupBox>
 
         <!-- Right: property panel for the selected part -->
@@ -325,6 +359,33 @@
                         <TextBlock Text="Wiper" Style="{StaticResource FieldLabel}" />
                         <Slider Minimum="0" Maximum="1" Value="{Binding Wiper}" SmallChange="0.01" LargeChange="0.1" />
                         <TextBlock Text="{Binding WiperPercent}" Foreground="#AAA" />
+                    </StackPanel>
+
+                    <!-- A block: what's inside, its knobs, and Unpack to edit the parts. -->
+                    <StackPanel Visibility="{Binding IsBlock, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding BlockDescription}" Foreground="#BBB" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding HasBlockDescription, Converter={StaticResource BoolToVis}}" />
+                        <StackPanel Visibility="{Binding HasKnobs, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Knobs" Style="{StaticResource FieldLabel}" />
+                            <ItemsControl ItemsSource="{Binding Knobs}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:KnobViewModel}">
+                                        <StackPanel Margin="0,0,0,6">
+                                            <TextBlock Text="{Binding Name}" />
+                                            <Slider Minimum="0" Maximum="1" Value="{Binding Wiper}" SmallChange="0.01" LargeChange="0.1" />
+                                            <TextBlock Text="{Binding WiperPercent}" Foreground="#AAA" FontSize="11" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <TextBlock Text="Pins" Style="{StaticResource FieldLabel}" />
+                        <TextBlock Text="{Binding BlockPins}" TextWrapping="Wrap" FontSize="11" />
+                        <TextBlock Text="Inside" Style="{StaticResource FieldLabel}" />
+                        <TextBlock Text="{Binding BlockParts}" TextWrapping="Wrap" FontSize="11" />
+                        <Button Content="Unpack into parts" Margin="0,12,0,0" HorizontalAlignment="Left"
+                                Command="{Binding DataContext.Editor.UnpackSelectedCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                ToolTip="Replace this block with the parts inside it, wired the same way, to edit them. The saved block in the palette doesn't change." />
                     </StackPanel>
                 </StackPanel>
             </Grid>
@@ -399,7 +460,7 @@
 
             <nodify:NodifyEditor.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:PartViewModel}">
-                    <Canvas Width="120" Height="120">
+                    <Canvas Width="{Binding Size}" Height="{Binding Size}">
                         <!-- Only the body grabs the part, so wires passing near it stay clickable. -->
                         <Path Data="{Binding HitArea}" Fill="Transparent" ToolTip="{Binding BiasToolTip}" />
                         <Path Data="{Binding SymbolLines}" Stroke="{Binding Stroke}" StrokeThickness="2"
@@ -423,7 +484,7 @@
                             </Thumb.Template>
                         </Thumb>
 
-                        <ItemsControl ItemsSource="{Binding Connectors}" Width="120" Height="120">
+                        <ItemsControl ItemsSource="{Binding Connectors}" Width="{Binding Size}" Height="{Binding Size}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <Canvas />
@@ -439,6 +500,11 @@
                                 <DataTemplate DataType="{x:Type vm:ConnectorViewModel}">
                                     <!-- Zero-size canvas at the pin centre. -->
                                     <Canvas>
+                                        <!-- A block's pin name, inside its box beside the pin. -->
+                                        <TextBlock Canvas.Left="{Binding PortNameLeft}" Canvas.Top="{Binding PortNameTop}" Width="70"
+                                                   Text="{Binding PortName}" TextAlignment="{Binding PortNameAlignment}"
+                                                   FontSize="10" Foreground="#AAA" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
+                                                   Visibility="{Binding HasPortName, Converter={StaticResource BoolToVis}}" />
                                         <nodify:Connector Canvas.Left="-6" Canvas.Top="-6" Width="12" Height="12"
                                                           IsConnected="{Binding IsConnected}" ToolTip="{Binding ToolTip}"
                                                           HasCustomContextMenu="True">

@@ -12,11 +12,15 @@ public sealed class DesignFileException(string message, Exception? inner = null)
 /// <summary>
 /// Saves and opens designs as readable JSON (.pedal files): the parts with their values and
 /// grid positions, the wires and their bends, the IN and OUT marks, the partials and the note
-/// length. Undo uses the same text as its snapshots.
+/// length. Undo uses the same text as its snapshots. A block on the canvas is saved with the
+/// parts inside it, so a design opens on any computer. Reusable blocks for the palette are
+/// .block files in the same shape.
 /// </summary>
 public static class DesignFile
 {
     public const string Extension = ".pedal";
+
+    public const string BlockExtension = ".block";
 
     /// <summary>Goes up when the format changes in a way older versions of the app can't read.</summary>
     public const int FormatVersion = 1;
@@ -72,6 +76,9 @@ public static class DesignFile
 
         /// <summary>The label's offset [x, y] when the user moved it. Missing means the default spot.</summary>
         public int[]? Label { get; set; }
+
+        /// <summary>For a block: the parts inside it and its outside pins.</summary>
+        public BlockDto? Block { get; set; }
     }
 
     /// <summary>A pin, by the part's place in the parts list (counting from 0) and the pin's name.</summary>
@@ -86,6 +93,33 @@ public static class DesignFile
         public PinRefDto? From { get; set; }
         public PinRefDto? To { get; set; }
         public List<int[]>? Bends { get; set; }
+    }
+
+    /// <summary>A block's insides. The same shape inside a .pedal file and in a .block file.</summary>
+    sealed class BlockDto
+    {
+        public string? Name { get; set; }
+        public string? Description { get; set; }
+        public List<PartDto>? Parts { get; set; }
+        public List<WireDto>? Wires { get; set; }
+        public List<PortDto>? Ports { get; set; }
+    }
+
+    /// <summary>A block's outside pin: its name, its side, and the pin inside the block it stands for.</summary>
+    sealed class PortDto
+    {
+        public string? Name { get; set; }
+        public string? Side { get; set; }
+        public int Part { get; set; }
+        public string? Pin { get; set; }
+    }
+
+    /// <summary>A .block file: one reusable block for the palette.</summary>
+    sealed class BlockFileDto
+    {
+        public int Format { get; set; }
+        public string? App { get; set; }
+        public BlockDto? Block { get; set; }
     }
 
     // ----- Kinds of part, by the name the file uses -----
@@ -103,6 +137,7 @@ public static class DesignFile
         OpAmp => "OpAmp",
         Battery => "Battery",
         Ground => "Ground",
+        Block => "Block",
         _ => throw new NotSupportedException($"Can't save a {c.GetType().Name}."),
     };
 
@@ -124,6 +159,7 @@ public static class DesignFile
             "OpAmp" => new OpAmp(name, Number("TL072")),
             "Battery" => new Battery(name, Value(9)),
             "Ground" => new Ground(string.IsNullOrEmpty(name) ? "GND" : name),
+            "Block" => BlockFrom(p.Block ?? throw new DesignFileException($"Block {name} has nothing inside it."), name),
             _ => throw new DesignFileException($"Part {index + 1} ('{name}') is a kind this version doesn't know: '{p.Kind}'."),
         };
     }
@@ -138,14 +174,61 @@ public static class DesignFile
 
     // ----- Writing -----
 
-    public static string ToJson(Circuit circuit, Signal signal)
+    static PartDto ToDto(Component c) => new()
+    {
+        Kind = KindOf(c),
+        Name = c.RefDes,
+        X = c.Position.X,
+        Y = c.Position.Y,
+        Rotation = c.Rotation,
+        Value = ValueOf(c),
+        PartNumber = (c as Semiconductor)?.PartNumber,
+        Wiper = (c as Potentiometer)?.WiperPosition,
+        Label = c.LabelOffset is { } l ? [l.X, l.Y] : null,
+        Block = c is Block b ? ToDto(b) : null,
+    };
+
+    static Dictionary<Component, int> IndexOf(IReadOnlyList<Component> parts)
     {
         var index = new Dictionary<Component, int>();
-        for (int i = 0; i < circuit.Components.Count; i++) index[circuit.Components[i]] = i;
-        PinRefDto? Ref(Pin? pin) => pin is not null && index.TryGetValue(pin.Owner, out var i)
-            ? new PinRefDto { Part = i, Pin = pin.Name }
-            : null;
+        for (int i = 0; i < parts.Count; i++) index[parts[i]] = i;
+        return index;
+    }
 
+    static PinRefDto? Ref(Dictionary<Component, int> index, Pin? pin) =>
+        pin is not null && index.TryGetValue(pin.Owner, out var i) ? new PinRefDto { Part = i, Pin = pin.Name } : null;
+
+    static List<WireDto> WiresOf(Circuit circuit, Dictionary<Component, int> index) => circuit.Wires
+        .Where(w => index.ContainsKey(w.From.Owner) && index.ContainsKey(w.To.Owner))
+        .Select(w => new WireDto
+        {
+            From = Ref(index, w.From),
+            To = Ref(index, w.To),
+            Bends = w.Bends.Count == 0 ? null : w.Bends.Select(b => new[] { b.X, b.Y }).ToList(),
+        }).ToList();
+
+    static BlockDto ToDto(Block block)
+    {
+        var index = IndexOf(block.Inner.Components);
+        return new BlockDto
+        {
+            Name = block.BlockName,
+            Description = string.IsNullOrEmpty(block.Description) ? null : block.Description,
+            Parts = block.Inner.Components.Select(ToDto).ToList(),
+            Wires = WiresOf(block.Inner, index),
+            Ports = block.Ports.Select(p => new PortDto
+            {
+                Name = p.Name,
+                Side = p.Side.ToString(),
+                Part = index.TryGetValue(p.Inner.Owner, out var i) ? i : -1,
+                Pin = p.Inner.Name,
+            }).ToList(),
+        };
+    }
+
+    public static string ToJson(Circuit circuit, Signal signal)
+    {
+        var index = IndexOf(circuit.Components);
         var dto = new FileDto
         {
             Format = FormatVersion,
@@ -162,28 +245,10 @@ public static class DesignFile
                     DelaySec = p.DelaySec,
                 }).ToList(),
             },
-            Parts = circuit.Components.Select(c => new PartDto
-            {
-                Kind = KindOf(c),
-                Name = c.RefDes,
-                X = c.Position.X,
-                Y = c.Position.Y,
-                Rotation = c.Rotation,
-                Value = ValueOf(c),
-                PartNumber = (c as Semiconductor)?.PartNumber,
-                Wiper = (c as Potentiometer)?.WiperPosition,
-                Label = c.LabelOffset is { } l ? [l.X, l.Y] : null,
-            }).ToList(),
-            Wires = circuit.Wires
-                .Where(w => index.ContainsKey(w.From.Owner) && index.ContainsKey(w.To.Owner))
-                .Select(w => new WireDto
-                {
-                    From = Ref(w.From),
-                    To = Ref(w.To),
-                    Bends = w.Bends.Count == 0 ? null : w.Bends.Select(b => new[] { b.X, b.Y }).ToList(),
-                }).ToList(),
-            Input = Ref(circuit.InputPin),
-            Output = Ref(circuit.OutputPin),
+            Parts = circuit.Components.Select(ToDto).ToList(),
+            Wires = WiresOf(circuit, index),
+            Input = Ref(index, circuit.InputPin),
+            Output = Ref(index, circuit.OutputPin),
         };
         return JsonSerializer.Serialize(dto, Json);
     }
@@ -217,46 +282,9 @@ public static class DesignFile
         if (dto.Format > FormatVersion)
             throw new DesignFileException($"This design was saved by a newer version of the app (format {dto.Format}). This version reads format {FormatVersion}.");
 
-        var circuit = new Circuit();
-        var parts = dto.Parts ?? [];
-        for (int i = 0; i < parts.Count; i++)
-        {
-            var p = parts[i];
-            var c = Create(p, i);
-            c.Position = new GridPoint(p.X, p.Y);
-            try { c.Rotation = p.Rotation; }
-            catch (ArgumentOutOfRangeException) { throw new DesignFileException($"Part {c.RefDes} has a rotation of {p.Rotation}. It must be 0, 90, 180 or 270."); }
-            if (p.Label is not null)
-            {
-                if (p.Label is not { Length: 2 }) throw new DesignFileException($"Part {c.RefDes}'s label position needs two numbers, x and y.");
-                c.LabelOffset = new GridPoint(p.Label[0], p.Label[1]);
-            }
-            circuit.Add(c);
-        }
-
-        Pin? Find(PinRefDto? r, string what)
-        {
-            if (r is null) return null;
-            if (r.Part < 0 || r.Part >= circuit.Components.Count)
-                throw new DesignFileException($"The {what} points to part {r.Part + 1}, but there are only {circuit.Components.Count} parts.");
-            var owner = circuit.Components[r.Part];
-            return owner.Pins.FirstOrDefault(p => p.Name == r.Pin)
-                ?? throw new DesignFileException($"The {what} points to pin '{r.Pin}' of {owner.RefDes}, which has no such pin.");
-        }
-
-        foreach (var w in dto.Wires ?? [])
-        {
-            var from = Find(w.From, "wire") ?? throw new DesignFileException("A wire has no start.");
-            var to = Find(w.To, "wire") ?? throw new DesignFileException("A wire has no end.");
-            var wire = circuit.Connect(from, to);
-            foreach (var b in w.Bends ?? [])
-            {
-                if (b is not { Length: 2 }) throw new DesignFileException("A wire bend needs two numbers, x and y.");
-                wire.Bends.Add(new GridPoint(b[0], b[1]));
-            }
-        }
-        circuit.InputPin = Find(dto.Input, "input mark");
-        circuit.OutputPin = Find(dto.Output, "output mark");
+        var circuit = ReadCircuit(dto.Parts, dto.Wires);
+        circuit.InputPin = FindPin(circuit, dto.Input, "input mark");
+        circuit.OutputPin = FindPin(circuit, dto.Output, "output mark");
 
         var note = dto.Note ?? throw new DesignFileException("The design has no input note.");
         var signal = new Signal(
@@ -266,5 +294,97 @@ public static class DesignFile
         catch (ArgumentException ex) { throw new DesignFileException("The design's input note isn't valid: " + ex.Message, ex); }
 
         return new Design(circuit, signal);
+    }
+
+    static Component ReadPart(PartDto p, int index)
+    {
+        var c = Create(p, index);
+        c.Position = new GridPoint(p.X, p.Y);
+        try { c.Rotation = p.Rotation; }
+        catch (ArgumentOutOfRangeException) { throw new DesignFileException($"Part {c.RefDes} has a rotation of {p.Rotation}. It must be 0, 90, 180 or 270."); }
+        if (p.Label is not null)
+        {
+            if (p.Label is not { Length: 2 }) throw new DesignFileException($"Part {c.RefDes}'s label position needs two numbers, x and y.");
+            c.LabelOffset = new GridPoint(p.Label[0], p.Label[1]);
+        }
+        return c;
+    }
+
+    static Pin? FindPin(Circuit circuit, PinRefDto? r, string what)
+    {
+        if (r is null) return null;
+        if (r.Part < 0 || r.Part >= circuit.Components.Count)
+            throw new DesignFileException($"The {what} points to part {r.Part + 1}, but there are only {circuit.Components.Count} parts.");
+        var owner = circuit.Components[r.Part];
+        return owner.Pins.FirstOrDefault(p => p.Name == r.Pin)
+            ?? throw new DesignFileException($"The {what} points to pin '{r.Pin}' of {owner.RefDes}, which has no such pin.");
+    }
+
+    /// <summary>Parts and the wires between them, as a circuit with no IN or OUT marks.</summary>
+    static Circuit ReadCircuit(List<PartDto>? parts, List<WireDto>? wires)
+    {
+        var circuit = new Circuit();
+        var list = parts ?? [];
+        for (int i = 0; i < list.Count; i++) circuit.Add(ReadPart(list[i], i));
+
+        foreach (var w in wires ?? [])
+        {
+            var from = FindPin(circuit, w.From, "wire") ?? throw new DesignFileException("A wire has no start.");
+            var to = FindPin(circuit, w.To, "wire") ?? throw new DesignFileException("A wire has no end.");
+            var wire = circuit.Connect(from, to);
+            foreach (var b in w.Bends ?? [])
+            {
+                if (b is not { Length: 2 }) throw new DesignFileException("A wire bend needs two numbers, x and y.");
+                wire.Bends.Add(new GridPoint(b[0], b[1]));
+            }
+        }
+        return circuit;
+    }
+
+    static Block BlockFrom(BlockDto dto, string refDes)
+    {
+        string name = string.IsNullOrWhiteSpace(dto.Name) ? "Block" : dto.Name.Trim();
+        var inner = ReadCircuit(dto.Parts, dto.Wires);
+        var ports = new List<BlockPort>();
+        foreach (var p in dto.Ports ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(p.Name)) throw new DesignFileException($"A pin of the {name} block has no name.");
+            if (!Enum.TryParse<PortSide>(p.Side, ignoreCase: true, out var side)) side = PortSide.Left;
+            var pin = FindPin(inner, new PinRefDto { Part = p.Part, Pin = p.Pin }, $"{name} block's pin {p.Name}")!;
+            ports.Add(new BlockPort(p.Name.Trim(), side, pin));
+        }
+        if (ports.Select(p => p.Name).Distinct().Count() != ports.Count)
+            throw new DesignFileException($"Two pins of the {name} block have the same name.");
+        return new Block(refDes, name, inner, ports, dto.Description ?? "");
+    }
+
+    /// <summary>A copy of a part under a new name, with the same settings, place and turn. A block's insides are copied too.</summary>
+    public static Component CopyPart(Component part, string refDes)
+    {
+        var dto = ToDto(part);
+        dto.Name = refDes;
+        return ReadPart(dto, 0);
+    }
+
+    // ----- Block files: one reusable block each, for the palette -----
+
+    public static string BlockToJson(Block block) => JsonSerializer.Serialize(new BlockFileDto
+    {
+        Format = FormatVersion,
+        App = "The Pedal Circuit Builder",
+        Block = ToDto(block),
+    }, Json);
+
+    /// <summary>Reads a .block file. The block is named "B" until it is placed and gets its own name.</summary>
+    public static Block BlockFromJson(string json)
+    {
+        BlockFileDto? dto;
+        try { dto = JsonSerializer.Deserialize<BlockFileDto>(json, Json); }
+        catch (JsonException ex) { throw new DesignFileException("This isn't a Pedal Circuit Builder block, or it's damaged: " + ex.Message, ex); }
+        if (dto?.Block is null || dto.Format == 0)
+            throw new DesignFileException("This isn't a Pedal Circuit Builder block.");
+        if (dto.Format > FormatVersion)
+            throw new DesignFileException($"This block was saved by a newer version of the app (format {dto.Format}). This version reads format {FormatVersion}.");
+        return BlockFrom(dto.Block, "B");
     }
 }

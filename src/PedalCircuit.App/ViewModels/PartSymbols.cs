@@ -26,7 +26,8 @@ public static class PartSymbols
         OpAmp => (OpAmpLines, ""),
         Battery => ("M0,-40 L0,-6 M-16,-6 L16,-6 M-8,6 L8,6 M0,6 L0,40 M18,-18 L26,-18 M22,-22 L22,-14", ""),
         Ground => ("M0,-20 L0,0 M-14,0 L14,0 M-9,6 L9,6 M-4,12 L4,12", ""),
-        _ => ("M-40,0 L40,0 M-20,-14 L20,-14 L20,14 L-20,14 Z", ""),
+        Block b => (BlockLines(b), ""),
+        _ =>("M-40,0 L40,0 M-20,-14 L20,-14 L20,14 L-20,14 Z", ""),
     };
 
     /// <summary>
@@ -35,6 +36,7 @@ public static class PartSymbols
     /// </summary>
     public static string HitArea(Component part) => part switch
     {
+        Block b => BlockBody(b),
         Potentiometer => "M-28,-14 L28,-14 L28,14 L-28,14 Z M-8,-28 L8,-28 L8,-14 L-8,-14 Z",
         Bjt or Jfet => "M-18,-24 L24,-24 L24,24 L-18,24 Z",
         OpAmp => "M-26,-36 L30,0 L-26,36 Z",
@@ -57,11 +59,36 @@ public static class PartSymbols
     public static Vector? LabelAnchor(Component part) => part switch
     {
         Ground => null,
+        Block b => new Vector(0, b.HalfHeight * Unit + 18),
         Battery => new Vector(-30, 0),
         Bjt or Jfet => new Vector(-30, -30),
         OpAmp => new Vector(30, 32),
         _ => new Vector(0, 28),
     };
+
+    static string N(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>A block's box, sized to its pins.</summary>
+    static string BlockBody(Block b)
+    {
+        double x = b.HalfWidth * Unit, y = b.HalfHeight * Unit;
+        return $"M{N(-x)},{N(-y)} L{N(x)},{N(-y)} L{N(x)},{N(y)} L{N(-x)},{N(y)} Z";
+    }
+
+    /// <summary>A block: its box, with a short lead from the box out to each pin.</summary>
+    static string BlockLines(Block b)
+    {
+        var sb = new System.Text.StringBuilder(BlockBody(b));
+        double w = b.HalfWidth * Unit, h = b.HalfHeight * Unit;
+        foreach (var pin in b.Pins)
+        {
+            double px = pin.Offset.X * Unit, py = pin.Offset.Y * Unit;
+            // The lead runs from the pin straight in to the nearest edge of the box.
+            var (ex, ey) = Math.Abs(pin.Offset.X) > b.HalfWidth ? (Math.Sign(px) * w, py) : (px, Math.Sign(py) * h);
+            sb.Append($" M{N(px)},{N(py)} L{N(ex)},{N(ey)}");
+        }
+        return sb.ToString();
+    }
 
     /// <summary>The path text turned by the part's rotation and moved so the part's centre sits at <paramref name="centre"/>.</summary>
     public static Geometry Place(string data, int rotation, Point centre)

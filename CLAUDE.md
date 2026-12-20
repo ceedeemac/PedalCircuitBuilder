@@ -27,7 +27,7 @@ dotnet test PedalCircuitBuilder.slnx
 
 | Project | Role | References |
 |---|---|---|
-| `src/PedalCircuit.Core` (net10.0) | Domain model, `DeckWriter`, `SpectrumAnalyzer` (MathNet FFT), `BiasCheck`, `DesignFile` (.pedal files, also used for undo snapshots), demo circuits, `ISimulator`, `IAudioOutput`. The part library is `Library/*.json`, one file per part number, copied to the output as `library\`. No UI, no native code. | none |
+| `src/PedalCircuit.Core` (net10.0) | Domain model, `DeckWriter`, `SpectrumAnalyzer` (MathNet FFT), `BiasCheck`, `DesignFile` (.pedal files, also used for undo snapshots, and .block files), reusable blocks (`Block`, `BlockMaker`, `BlockLibrary`), demo circuits, `ISimulator`, `IAudioOutput`. The part library is `Library/*.json`, one file per part number, copied to the output as `library\`. No UI, no native code. | none |
 | `src/PedalCircuit.Spice` (net10.0) | `NgSpiceEngine`, the P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output under `ngspice\`. | Core |
 | `src/PedalCircuit.Audio` (net10.0-windows) | NAudio playback and WAV export. | Core |
 | `src/PedalCircuit.App` (net10.0-windows, WPF) | Nodify canvas, MVVM with CommunityToolkit.Mvvm. | Core, Spice, Audio |

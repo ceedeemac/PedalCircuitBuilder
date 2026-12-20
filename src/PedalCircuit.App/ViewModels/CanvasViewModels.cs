@@ -33,9 +33,39 @@ public partial class ConnectorViewModel : ObservableObject
 
     GridPoint Offset => Part.Model.PinOffset(Pin);
 
-    /// <summary>Centre of the pin inside the part's 120 x 120 box.</summary>
-    public double X => PartViewModel.Half + Offset.X * PartSymbols.Unit;
-    public double Y => PartViewModel.Half + Offset.Y * PartSymbols.Unit;
+    /// <summary>Centre of the pin inside the part's box.</summary>
+    public double X => Part.Half + Offset.X * PartSymbols.Unit;
+    public double Y => Part.Half + Offset.Y * PartSymbols.Unit;
+
+    // ----- A block's pin names, written inside its box next to each pin -----
+
+    const double PortNameWidth = 70;
+
+    /// <summary>The pin's name inside a block's box, such as IN or V+. Null for other parts, whose pins aren't named on the canvas.</summary>
+    public string? PortName => Pin.Owner is Block ? Pin.Name : null;
+    public bool HasPortName => PortName is not null;
+
+    /// <summary>Top left of the 70 x 14 name box, relative to the pin centre: just inside the box, on the pin's side.</summary>
+    public double PortNameLeft => Side switch
+    {
+        "Left" => 24,
+        "Right" => -24 - PortNameWidth,
+        _ => -PortNameWidth / 2,
+    };
+
+    public double PortNameTop => Side switch
+    {
+        "Top" => 22,
+        "Bottom" => -36,
+        _ => -8,
+    };
+
+    public TextAlignment PortNameAlignment => Side switch
+    {
+        "Left" => TextAlignment.Left,
+        "Right" => TextAlignment.Right,
+        _ => TextAlignment.Center,
+    };
 
     /// <summary>Where wires attach, in canvas coordinates.</summary>
     public Point Anchor => new(Part.Location.X + X, Part.Location.Y + Y);
@@ -128,6 +158,9 @@ public partial class ConnectorViewModel : ObservableObject
         OnPropertyChanged(nameof(TagTop));
         OnPropertyChanged(nameof(BiasLeft));
         OnPropertyChanged(nameof(BiasTop));
+        OnPropertyChanged(nameof(PortNameLeft));
+        OnPropertyChanged(nameof(PortNameTop));
+        OnPropertyChanged(nameof(PortNameAlignment));
     }
 
     internal void RefreshAnchor() => OnPropertyChanged(nameof(Anchor));
@@ -142,8 +175,8 @@ public partial class ConnectorViewModel : ObservableObject
 /// <summary>A part on the canvas. Also what the property panel edits.</summary>
 public partial class PartViewModel : ObservableObject
 {
-    /// <summary>Each part is a 120 x 120 box with the part's position at its centre.</summary>
-    public const double Size = 120, Half = Size / 2;
+    /// <summary>Most parts are a 120 x 120 box with the part's position at its centre. A block's box grows to hold it.</summary>
+    public const double DefaultSize = 120;
 
     static readonly Brush NormalBrush = Frozen(Color.FromRgb(0xDD, 0xDD, 0xDD));
     static readonly Brush ProblemBrush = Frozen(Color.FromRgb(0xFF, 0x55, 0x55));
@@ -155,11 +188,21 @@ public partial class PartViewModel : ObservableObject
     {
         Editor = editor;
         Model = model;
+        // A whole number of grid units either side, so the part's centre stays on the grid when Nodify snaps the box.
+        Half = model is Block b ? (Math.Max(b.HalfWidth, b.HalfHeight) + 2) * PartSymbols.Unit : DefaultSize / 2;
         _location = LocationOf(model.Position);
         foreach (var pin in model.Pins) Connectors.Add(new ConnectorViewModel(this, pin));
+        if (model is Block block)
+            foreach (var pot in block.Knobs) Knobs.Add(new KnobViewModel(editor, pot));
         _valueText = FormatValue();
         ResetSweep();
     }
+
+    /// <summary>Half the box's width and height, in pixels.</summary>
+    public double Half { get; }
+
+    /// <summary>The box's width and height, in pixels.</summary>
+    public double Size => 2 * Half;
 
     public EditorViewModel Editor { get; }
     public Component Model { get; }
@@ -180,7 +223,7 @@ public partial class PartViewModel : ObservableObject
         }
     }
 
-    public static Point LocationOf(GridPoint position) =>
+    Point LocationOf(GridPoint position) =>
         new(position.X * PartSymbols.Unit - Half, position.Y * PartSymbols.Unit - Half);
 
     [ObservableProperty] bool _isSelected;
@@ -231,7 +274,7 @@ public partial class PartViewModel : ObservableObject
                 _ => a,
             };
             // A label beside a vertical part needs more room than one under a horizontal part.
-            if (r.Y == 0 && r.X != 0) r.X = Math.Sign(r.X) * 46;
+            if (r.Y == 0 && r.X != 0) r.X = Model is Block ? r.X + Math.Sign(r.X) * 24 : Math.Sign(r.X) * 46;
             return r;
         }
     }
@@ -254,6 +297,7 @@ public partial class PartViewModel : ObservableObject
         Potentiometer p => SpiceValue.Format(p.Value),
         Semiconductor s => s.PartNumber,
         Battery b => SpiceValue.Format(b.Volts) + "V",
+        Block b => b.BlockName,
         _ => "",
     };
 
@@ -282,8 +326,42 @@ public partial class PartViewModel : ObservableObject
         OpAmp => "Op-amp",
         Battery => "Battery",
         Ground => "Ground",
+        Block b => "Block: " + b.BlockName,
         _ => Model.GetType().Name,
     };
+
+    // ----- Blocks -----
+
+    public bool IsBlock => Model is Block;
+
+    public string BlockDescription => (Model as Block)?.Description ?? "";
+    public bool HasBlockDescription => BlockDescription.Length > 0;
+
+    /// <summary>The block's outside pins and what each stands for inside, for the property panel.</summary>
+    public string BlockPins => Model is Block b
+        ? string.Join("\n", b.Ports.Select(p => $"{p.Name}: {p.Inner.Owner.RefDes} pin {p.Inner.Name}"))
+        : "";
+
+    /// <summary>What is inside a block, such as "R1 4.7k, C1 100n".</summary>
+    public string BlockParts => Model is Block b
+        ? string.Join(", ", b.Inner.Components.Where(c => c is not Ground).Select(c => $"{c.RefDes} {Describe(c)}".Trim()))
+        : "";
+
+    static string Describe(Component c) => c switch
+    {
+        Resistor r => SpiceValue.Format(r.Value),
+        Capacitor cap => SpiceValue.Format(cap.Value) + "F",
+        Inductor l => SpiceValue.Format(l.Value) + "H",
+        Potentiometer p => SpiceValue.Format(p.Value) + " pot",
+        Semiconductor s => s.PartNumber,
+        Battery bat => SpiceValue.Format(bat.Volts) + "V",
+        Block blk => blk.BlockName,
+        _ => "",
+    };
+
+    /// <summary>A block's pots, which can be turned on this block without opening it up.</summary>
+    public ObservableCollection<KnobViewModel> Knobs { get; } = [];
+    public bool HasKnobs => Knobs.Count > 0;
 
     public string RefDes
     {
@@ -450,6 +528,29 @@ public partial class PartViewModel : ObservableObject
         b.Freeze();
         return b;
     }
+}
+
+/// <summary>A pot inside a block, turned from the property panel without opening the block up.</summary>
+public partial class KnobViewModel(EditorViewModel editor, Potentiometer pot) : ObservableObject
+{
+    public string Name => $"{pot.RefDes} ({SpiceValue.Format(pot.Value)})";
+
+    /// <summary>Wiper, 0 (at lug 1) to 1 (at lug 3).</summary>
+    public double Wiper
+    {
+        get => pot.WiperPosition;
+        set
+        {
+            value = Math.Clamp(value, 0, 1);
+            if (value == pot.WiperPosition) return;
+            pot.WiperPosition = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(WiperPercent));
+            editor.NotifyChanged();
+        }
+    }
+
+    public string WiperPercent => $"{Wiper:P0} toward lug 3";
 }
 
 /// <summary>
@@ -682,6 +783,35 @@ public partial class EditorViewModel : ObservableObject
         return part;
     }
 
+    // ----- Blocks -----
+
+    /// <summary>The selected parts, in the circuit's order.</summary>
+    public IReadOnlyList<Component> SelectedComponents() => Parts.Where(p => p.IsSelected).Select(p => p.Model).ToList();
+
+    /// <summary>Raised when the selection changes, so commands that need a selection can turn on and off.</summary>
+    public event EventHandler? SelectionChanged;
+
+    /// <summary>Puts a block where the planned parts were, wired as they were, and selects it.</summary>
+    public void ReplaceWithBlock(BlockPlan plan, Block block)
+    {
+        var placed = BlockMaker.Replace(Circuit, plan, block);
+        Load(Circuit);
+        foreach (var p in Parts) p.IsSelected = p.Model == placed;
+    }
+
+    /// <summary>Opens the selected block back up into its parts, and selects them.</summary>
+    [RelayCommand(CanExecute = nameof(CanUnpack))]
+    void UnpackSelected()
+    {
+        if (SelectedPart?.Model is not Block block) return;
+        var parts = BlockMaker.Unpack(Circuit, block).ToHashSet();
+        Load(Circuit);
+        foreach (var p in Parts) p.IsSelected = parts.Contains(p.Model);
+    }
+    bool CanUnpack() => SelectedPart?.Model is Block;
+
+    partial void OnSelectedPartChanged(PartViewModel? value) => UnpackSelectedCommand.NotifyCanExecuteChanged();
+
     [RelayCommand]
     void RotateSelected()
     {
@@ -875,12 +1005,17 @@ public partial class EditorViewModel : ObservableObject
         foreach (var c in Parts.SelectMany(p => p.Connectors)) c.IsBiasStale = value;
     }
 
-    /// <summary>Puts a run's DC voltages and bias verdicts on the canvas.</summary>
-    public void ShowBiasResult(
-        IReadOnlyDictionary<Pin, string> netOf, IReadOnlyDictionary<string, double> dcVoltages, IReadOnlyList<TransistorBias> report)
+    /// <summary>
+    /// Puts a run's DC voltages and bias verdicts on the canvas. A transistor inside a block is
+    /// shown on its block: amber when one inside is flagged.
+    /// </summary>
+    public void ShowBiasResult(Netlist netlist, IReadOnlyDictionary<string, double> dcVoltages, IReadOnlyList<TransistorBias> report)
     {
+        var netOf = netlist.NetOf;
         var tagPins = BiasCheck.LabelPins(Circuit, netOf).Values.ToHashSet();
-        var verdicts = report.ToDictionary(r => (Component)r.Transistor);
+        var verdicts = report
+            .GroupBy(r => netlist.TopOf(r.Transistor))
+            .ToDictionary(g => g.Key, g => g.FirstOrDefault(r => r.IsFlagged) ?? g.First());
         foreach (var part in Parts)
         {
             part.Bias = verdicts.GetValueOrDefault(part.Model);
@@ -913,6 +1048,7 @@ public partial class EditorViewModel : ObservableObject
         foreach (var p in Parts)
             if (p.IsSelected) { only = p; count++; }
         SelectedPart = count == 1 ? only : null;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     void RefreshConnections()

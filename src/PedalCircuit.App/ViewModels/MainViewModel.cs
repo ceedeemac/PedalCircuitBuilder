@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -45,6 +46,8 @@ public partial class MainViewModel : ObservableObject
             SaveAsCommand.NotifyCanExecuteChanged();
         };
         Editor.Changed += (_, _) => { RecheckStale(); ScheduleAutoRun(); };
+        Editor.SelectionChanged += (_, _) => SaveAsBlockCommand.NotifyCanExecuteChanged();
+        LoadBlocks();
         Editor.Edited += (_, _) => OnDesignEdited();
         FreqDefs.Changed += (_, _) => { OnNoteChanged(); OnDesignEdited(); ScheduleAutoRun(); };
         OnNoteChanged();
@@ -56,6 +59,99 @@ public partial class MainViewModel : ObservableObject
     public FreqDefEditorViewModel FreqDefs { get; } = new();
 
     public IReadOnlyList<PartKind> Palette => PartCatalog.All;
+
+    // ===================== Reusable blocks =====================
+
+    /// <summary>The saved blocks, shown under the parts in the palette. Each places a copy of its block.</summary>
+    public ObservableCollection<PartKind> Blocks { get; } = [];
+
+    readonly Dictionary<PartKind, BlockEntry> _blockEntries = [];
+
+    public bool HasNoBlocks => Blocks.Count == 0;
+
+    public string BlocksFolder => BlockLibrary.DefaultFolder;
+
+    /// <summary>Reads the blocks folder again. A file that can't be read is named in the status bar.</summary>
+    void LoadBlocks()
+    {
+        var problems = new List<string>();
+        Blocks.Clear();
+        _blockEntries.Clear();
+        foreach (var entry in BlockLibrary.LoadFolder(BlocksFolder, problems))
+        {
+            var kind = new PartKind(entry.Block.BlockName, "B", name => entry.Block.CopyAs(name));
+            _blockEntries[kind] = entry;
+            Blocks.Add(kind);
+        }
+        OnPropertyChanged(nameof(HasNoBlocks));
+        if (problems.Count > 0) Status = "Some blocks couldn't be read: " + string.Join(" ", problems);
+    }
+
+    /// <summary>
+    /// Saves the selected parts as a block for the palette, asking for its name and pin names,
+    /// and swaps them for the block on the canvas unless the user unticks that (Ctrl+B).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanSaveAsBlock))]
+    void SaveAsBlock()
+    {
+        var plan = BlockMaker.Plan(Editor.Circuit, Editor.SelectedComponents());
+        var dialogModel = new SaveBlockViewModel(plan, Blocks.Select(b => b.Name));
+        var dialog = new SaveBlockWindow { DataContext = dialogModel, Owner = Application.Current.MainWindow };
+        if (dialog.ShowDialog() != true) return;
+
+        dialogModel.Apply();
+        var block = BlockMaker.Build(dialogModel.BlockName, dialogModel.Description, Editor.Circuit, plan);
+        // A block saved again under the same name replaces the old file, whatever it was called.
+        var path = _blockEntries.Values.FirstOrDefault(e => string.Equals(e.Block.BlockName, block.BlockName, StringComparison.CurrentCultureIgnoreCase))?.Path
+                   ?? BlockLibrary.PathFor(BlocksFolder, block.BlockName);
+        try { BlockLibrary.Save(path, block); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(ex.Message, "Couldn't save the block", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        LoadBlocks();
+        if (dialogModel.ReplaceSelection) Editor.ReplaceWithBlock(plan, block);
+        Status = $"Saved the {block.BlockName} block to {path}. It's in the palette under Blocks." +
+                 (dialogModel.ReplaceSelection ? " Select it to turn its knobs, or Unpack it to edit the parts inside." : "");
+    }
+    bool CanSaveAsBlock() => Editor.Parts.Any(p => p.IsSelected);
+
+    /// <summary>Moves a saved block's file to the Recycle Bin, after asking. Blocks already on the canvas stay.</summary>
+    [RelayCommand]
+    void DeleteBlock(PartKind? kind)
+    {
+        if (kind is null || !_blockEntries.TryGetValue(kind, out var entry)) return;
+        if (MessageBox.Show($"Remove the {kind.Name} block from the palette?\n\nIts file goes to the Recycle Bin. Copies already in your designs stay as they are.",
+                "Remove block", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        try
+        {
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(entry.Path,
+                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            MessageBox.Show(ex.Message, "Couldn't remove the block", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        LoadBlocks();
+        Status = $"Removed the {kind.Name} block from the palette.";
+    }
+
+    /// <summary>Opens the blocks folder in Explorer, to copy blocks to or from another computer.</summary>
+    [RelayCommand]
+    void OpenBlocksFolder()
+    {
+        Directory.CreateDirectory(BlocksFolder);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(BlocksFolder) { UseShellExecute = true });
+    }
+
+    /// <summary>Reads the blocks folder again, after copying block files into it.</summary>
+    [RelayCommand]
+    void ReloadBlocks()
+    {
+        LoadBlocks();
+        Status = $"{Blocks.Count} block{(Blocks.Count == 1 ? "" : "s")} in {BlocksFolder}.";
+    }
 
     public IReadOnlyList<DemoChoice> Demos { get; } =
     [
@@ -305,8 +401,8 @@ public partial class MainViewModel : ObservableObject
         if (_last is not null && !IsOutputStale && _last.DcVoltages.Count > 0)
         {
             var netlist = Netlister.Build(Editor.Circuit);
-            Editor.ShowBiasResult(netlist.NetOf, _last.DcVoltages,
-                BiasCheck.Analyze(Editor.Circuit, netlist.NetOf, _last.DcVoltages));
+            Editor.ShowBiasResult(netlist, _last.DcVoltages,
+                BiasCheck.Analyze(netlist.Flat, netlist.NetOf, _last.DcVoltages));
         }
     }
 
@@ -359,8 +455,9 @@ public partial class MainViewModel : ObservableObject
             return "";
         }
 
-        var report = BiasCheck.Analyze(Editor.Circuit, netlist.NetOf, result.DcVoltages);
-        Editor.ShowBiasResult(netlist.NetOf, result.DcVoltages, report);
+        // The flat circuit, so transistors inside blocks are checked too.
+        var report = BiasCheck.Analyze(netlist.Flat, netlist.NetOf, result.DcVoltages);
+        Editor.ShowBiasResult(netlist, result.DcVoltages, report);
         BiasReport = report.Select(r => new BiasRowViewModel(r)).ToList();
 
         var flagged = report.Where(r => r.IsFlagged).ToList();

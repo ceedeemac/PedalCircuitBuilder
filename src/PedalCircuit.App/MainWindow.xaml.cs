@@ -66,6 +66,13 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>Right-click a block in the palette, Remove: the menu item's DataContext is the block's palette entry.</summary>
+    void RemoveBlock_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is PartKind kind)
+            ((MainViewModel)DataContext).DeleteBlockCommand.Execute(kind);
+    }
+
     void WholeNote_Click(object sender, RoutedEventArgs e) => Plot.ShowAll();
 
     /// <summary>Closing with unsaved changes asks whether to save them first.</summary>

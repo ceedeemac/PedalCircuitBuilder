@@ -13,8 +13,19 @@ public sealed record NetlistProblem(string Message, IReadOnlyList<Component> Com
 public sealed class Netlist(
     IReadOnlyList<string> lines,
     IReadOnlyDictionary<Pin, string> netOf,
-    IReadOnlyList<NetlistProblem> problems)
+    IReadOnlyList<NetlistProblem> problems,
+    Circuit? flat = null,
+    IReadOnlyDictionary<Component, Component>? topOf = null)
 {
+    /// <summary>
+    /// The circuit with every block opened up: the canvas's parts plus a copy of each part inside
+    /// each block (named B1_R1 for R1 inside block B1). The bias check reads this.
+    /// </summary>
+    public Circuit Flat { get; } = flat ?? new Circuit();
+
+    /// <summary>The part on the canvas that a part of <see cref="Flat"/> belongs to: itself, or the block it is inside.</summary>
+    public Component TopOf(Component part) => topOf is not null && topOf.TryGetValue(part, out var top) ? top : part;
+
     /// <summary>Element lines followed by the .model lines and op-amp subcircuits they need. Not a whole deck: see <see cref="DeckWriter"/>.</summary>
     public IReadOnlyList<string> Lines { get; } = lines;
 
@@ -47,9 +58,11 @@ public static class Netlister
     public const string OutputNet = "out";
     public const string SupplyNet = "vcc";
 
-    public static Netlist Build(Circuit circuit)
+    public static Netlist Build(Circuit drawn)
     {
         var problems = new List<NetlistProblem>();
+        // Blocks are opened up into their parts first, so everything below sees plain parts.
+        var (circuit, topOf) = Flatten(drawn);
         var components = circuit.Components;
 
         if (components.Count == 0)
@@ -97,7 +110,46 @@ public static class Netlister
             if (ModelLibrary.TryGet(partNumber, out var model)) lines.AddRange(model.ModelLines);
         }
 
-        return new Netlist(lines, netOf, problems);
+        // Problems name the parts on the canvas, so a problem inside a block turns the block red.
+        var shown = problems
+            .Select(p => p with { Components = p.Components.Select(c => topOf.GetValueOrDefault(c, c)).Distinct().ToList() })
+            .ToList();
+        return new Netlist(lines, netOf, shown, circuit, topOf);
+    }
+
+    /// <summary>
+    /// The drawn circuit with each block opened up. A block stays in the list, so its outside pins
+    /// are on nets, and a copy of each part inside it follows it, named after the block (B1_R1),
+    /// wired as inside the block, with each outside pin wired to the pin inside it stands for.
+    /// Blocks inside blocks open up the same way.
+    /// </summary>
+    static (Circuit Flat, Dictionary<Component, Component> TopOf) Flatten(Circuit drawn)
+    {
+        var flat = new Circuit { InputPin = drawn.InputPin, OutputPin = drawn.OutputPin };
+        var topOf = new Dictionary<Component, Component>();
+        flat.Wires.AddRange(drawn.Wires);
+
+        void Add(Component part, Component top)
+        {
+            flat.Components.Add(part);
+            topOf[part] = top;
+            if (part is not Block block) return;
+
+            var copyOf = new Dictionary<Component, Component>();
+            foreach (var inner in block.Inner.Components)
+            {
+                var copy = DesignFile.CopyPart(inner, $"{block.RefDes}_{inner.RefDes}");
+                copyOf[inner] = copy;
+                Add(copy, top);
+            }
+            Pin Copied(Pin p) => copyOf.TryGetValue(p.Owner, out var c) ? c[p.Name] : p;
+            foreach (var w in block.Inner.Wires) flat.Wires.Add(new Wire(Copied(w.From), Copied(w.To)));
+            foreach (var port in block.Ports.Where(p => copyOf.ContainsKey(p.Inner.Owner)))
+                flat.Wires.Add(new Wire(block.PinOf(port), Copied(port.Inner)));
+        }
+
+        foreach (var c in drawn.Components) Add(c, c);
+        return (flat, topOf);
     }
 
     static void CheckRefDes(List<Component> components, List<NetlistProblem> problems)
@@ -185,11 +237,17 @@ public static class Netlister
         var reported = new HashSet<string>();
         foreach (var (net, members) in membersByNet)
         {
-            if (members.Count != 1) continue;
-            var pin = members[0];
+            // A block's outside pin only leads to a pin inside it, so it doesn't count as a connection.
+            var real = members.Where(p => p.Owner is not Block).ToList();
+            if (real.Count != 1) continue;
+            var pin = real[0];
             // The input net also holds the signal source, and an output may be marked on a lone pin.
-            if (pin == circuit.InputPin || pin == circuit.OutputPin || pin.Owner is Ground) continue;
-            problems.Add(new NetlistProblem($"Pin {pin.Name} of {pin.Owner.RefDes} isn't connected to anything.", pin.Owner));
+            if (members.Any(p => p == circuit.InputPin || p == circuit.OutputPin) || pin.Owner is Ground) continue;
+            // An unwired outside pin of a block is reported as the block's pin, not the part inside.
+            var port = members.LastOrDefault(p => p.Owner is Block);
+            problems.Add(port is not null
+                ? new NetlistProblem($"Pin {port.Name} of {port.Owner.RefDes} isn't connected to anything.", port.Owner)
+                : new NetlistProblem($"Pin {pin.Name} of {pin.Owner.RefDes} isn't connected to anything.", pin.Owner));
             reported.Add(net);
         }
         return reported;
@@ -217,7 +275,7 @@ public static class Netlister
         {
             var root = uf.Find(net);
             if (root == ground || causedByLonePin.Contains(root)) continue;
-            var parts = members.Select(p => p.Owner).Distinct().ToArray();
+            var parts = members.Select(p => p.Owner).Where(o => o is not Block).Distinct().ToArray();
             var where = net == OutputNet ? "The output" : $"The node joining {string.Join(", ", parts.Select(p => p.RefDes))}";
             problems.Add(new NetlistProblem(
                 $"{where} has no DC path to ground: only capacitors connect it. Add a resistor from it to ground or to the supply.",

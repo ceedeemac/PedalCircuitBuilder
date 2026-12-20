@@ -66,9 +66,20 @@ battery and ground), plus the 2N2222 and a red LED. The TL072 is Texas Instrumen
 the JRC4558 is a macromodel of the same form built from its datasheet figures. Both use B sources
 in place of POLY, which this ngspice build can't run without its code models.
 
-To do:
-
-- Reusable blocks (save a group of parts, such as a tone stack, to reuse).
+Reusable blocks save a group of parts that do one job, such as a tone stack, a clipping stage or
+an input buffer, and put it in the palette under Blocks like a single part. Select the parts and
+press **Save as block...** (Ctrl+B). Every net that leaves the selection becomes one of the block's
+pins: IN and OUT where the marks were, V+ for a wire to the battery, P1, P2... for the rest, each
+of which can be renamed and moved to another side of the box. A wire to ground needs no pin: the
+block gets a ground of its own. The selected parts are swapped for the block, wired the same way,
+unless you untick that. Each block on the canvas holds its own copy of the parts inside, so its
+pots show as knobs in the property panel and turn on that block alone; **Unpack into parts** opens
+it back up to edit. A design saves its blocks' insides, so it opens anywhere. `BlockMaker` makes,
+places and unpacks blocks, and `Netlister` opens each block up into its parts (named B1_R1 for R1
+inside block B1) before writing the deck, so every check and the bias check see inside it; a
+problem inside a block turns the block red. Saved blocks are `.block` files (the same JSON as a
+part in a `.pedal` file) in Documents\Pedal Circuit Builder\Blocks: **Folder** opens it to copy
+blocks between computers, and right-clicking a block in the palette removes it.
 
 ## Git workflow
 

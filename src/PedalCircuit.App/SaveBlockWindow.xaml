@@ -1,0 +1,69 @@
+<Window x:Class="PedalCircuit.App.SaveBlockWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:PedalCircuit.App.ViewModels"
+        Title="Save as block" Width="560" SizeToContent="Height" MaxHeight="700"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False"
+        Background="#1E1E1E" Foreground="#DDD" FocusManager.FocusedElement="{Binding ElementName=NameBox}">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,10,0,2" />
+            <Setter Property="Foreground" Value="#AAA" />
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="14">
+        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Foreground="#AAA" />
+
+        <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+        <TextBox x:Name="NameBox" Text="{Binding BlockName, UpdateSourceTrigger=PropertyChanged}" />
+
+        <TextBlock Text="Description (optional)" Style="{StaticResource FieldLabel}" />
+        <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True"
+                 Height="44" VerticalScrollBarVisibility="Auto" />
+
+        <TextBlock Text="Pins: one for each net that leaves the selected parts" Style="{StaticResource FieldLabel}" />
+        <Grid Margin="0,0,0,2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90" />
+                <ColumnDefinition Width="90" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Name" Foreground="#888" FontSize="11" />
+            <TextBlock Grid.Column="1" Text="Side" Foreground="#888" FontSize="11" Margin="6,0,0,0" />
+            <TextBlock Grid.Column="2" Text="Stands for" Foreground="#888" FontSize="11" Margin="8,0,0,0" />
+        </Grid>
+        <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Ports}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:PortRowViewModel}">
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                            <ComboBox Grid.Column="1" Margin="6,0,0,0" SelectedItem="{Binding Side}"
+                                      ItemsSource="{Binding DataContext.Sides, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <TextBlock Grid.Column="2" Text="{Binding Connects}" TextWrapping="Wrap" Foreground="#BBB"
+                                       VerticalAlignment="Center" Margin="8,0,0,0" FontSize="11" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <CheckBox Content="Replace the selected parts with the block" IsChecked="{Binding ReplaceSelection}"
+                  Foreground="#DDD" Margin="0,12,0,0"
+                  ToolTip="Takes the selected parts off the canvas and puts the block in their place, wired the same way" />
+
+        <TextBlock Text="{Binding Note}" Foreground="#FC6" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="11" />
+        <TextBlock Text="{Binding Problem}" Foreground="#F77" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="11" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Save block" IsDefault="True" IsEnabled="{Binding CanSave}" Click="Save_Click" Padding="14,4" Margin="0,0,8,0" />
+            <Button Content="Cancel" IsCancel="True" Padding="14,4" />
+        </StackPanel>
+    </StackPanel>
+</Window>
