@@ -155,17 +155,6 @@ public static class SignalPresets
         new FreqDef(329.63, 0.02, 2.8),
     ], NoteLengthSec: 2.0);
 
-    /// <summary>Open E major, strummed: six strings, each starting 12 ms after the one before.</summary>
-    public static Signal OpenEChord() => new(
-    [
-        new FreqDef(82.41, 0.06, 1.2, 0, 0.000),
-        new FreqDef(123.47, 0.05, 1.4, 0, 0.012),
-        new FreqDef(164.81, 0.05, 1.6, 0, 0.024),
-        new FreqDef(207.65, 0.04, 1.8, 0, 0.036),
-        new FreqDef(246.94, 0.04, 2.0, 0, 0.048),
-        new FreqDef(329.63, 0.035, 2.2, 0, 0.060),
-    ], NoteLengthSec: 2.5);
-
     /// <summary>A steady 440 Hz sine: handy for measuring gain and seeing clipping.</summary>
     public static Signal TestTone440() => new([new FreqDef(440, 0.1, 0)], NoteLengthSec: 1.0);
 
@@ -174,7 +163,6 @@ public static class SignalPresets
         new("Low E string", LowEString()),
         new("A string", AString()),
         new("E5 power chord", PowerChordE5()),
-        new("Open E chord (strummed)", OpenEChord()),
         new("440 Hz test tone", TestTone440()),
     ];
 }

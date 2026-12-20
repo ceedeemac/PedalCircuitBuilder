@@ -35,10 +35,11 @@ value, part number or pot wiper. Run simulates what's on the canvas, and parts w
 problems turn red. Load demo puts a demo circuit on the canvas to edit.
 
 The input note is set in the freqDef editor along the bottom: 1 to 10 partials (frequency,
-amplitude, decay, phase, delay), a note length, and presets such as Low E string and Open E
-chord. Bad values turn red with the reason, and Run waits until they're fixed. Play Input plays
-the dry note straight away: `SignalSynth` computes it in C# with SPICE's SIN formula, and a test
-checks it against ngspice. The waveform plot shows the whole note, input in grey and output in
+amplitude, decay, phase, delay), a note length, and test signals such as Low E string and a
+440 Hz test tone. The Chord row fills the partials with a strummed guitar chord from chords-db
+(MIT): pick a root, type and fingering, open or barre. Bad values turn red with the reason, and
+Run waits until they're fixed. Play Input plays the dry note straight away: `SignalSynth`
+computes it in C# with SPICE's SIN formula, and a test checks it against ngspice. The waveform plot shows the whole note, input in grey and output in
 orange; the mouse wheel zooms, dragging pans and a double-click shows it all again. It says when
 the output is out of date with the circuit or the note.
 
@@ -68,9 +69,6 @@ in place of POLY, which this ngspice build can't run without its code models.
 To do:
 
 - Reusable blocks (save a group of parts, such as a tone stack, to reuse).
-- Input Signals: drop the "Open E chord" preset, now that the Chord row makes the same chord.
-  Keep Low E string, A string, E5 power chord and 440 Hz test tone, and rename the "Preset"
-  list to "Test signal" so it reads as separate from the chords.
 
 ## Git workflow
 
