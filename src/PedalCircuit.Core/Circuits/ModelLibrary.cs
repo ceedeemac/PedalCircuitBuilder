@@ -54,26 +54,113 @@ public sealed record ModelDef(
 
 /// <summary>
 /// The parts the app knows by part number. Each one is a JSON file in the <c>library</c> folder
-/// next to the app, so adding a part number means adding a file, with no code change.
+/// next to the app, so adding a part number means adding a file, with no code change. Parts the
+/// user imports live in <see cref="UserFolder"/>, in the same format, and load alongside them.
 /// </summary>
 public static class ModelLibrary
 {
     /// <summary>The folder name, under the app's own folder.</summary>
     public const string FolderName = "library";
 
-    static readonly Lazy<Dictionary<string, ModelDef>> Models = new(() => LoadFolder(DefaultFolder));
+    static readonly object Gate = new();
+    static Dictionary<string, ModelDef>? _models;
+    static HashSet<string> _userParts = new(StringComparer.OrdinalIgnoreCase);
+    static List<string> _problems = [];
+    static string? _userFolder;
+
+    static Dictionary<string, ModelDef> Models
+    {
+        get { lock (Gate) return _models ??= Load(); }
+    }
 
     public static string DefaultFolder => Path.Combine(AppContext.BaseDirectory, FolderName);
 
-    public static IReadOnlyCollection<ModelDef> All => Models.Value.Values;
+    /// <summary>Where the app keeps imported parts: Documents\Pedal Circuit Builder\Parts.</summary>
+    public static string DefaultUserFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pedal Circuit Builder", "Parts");
 
-    public static IEnumerable<ModelDef> OfKind(ModelKind kind) => Models.Value.Values.Where(m => m.Kind == kind);
+    /// <summary>
+    /// The folder of imported parts, or null for none (the default, so tests see only the
+    /// built-in parts). The app sets it at startup. Setting it reloads the library.
+    /// </summary>
+    public static string? UserFolder
+    {
+        get => _userFolder;
+        set { lock (Gate) { _userFolder = value; _models = null; } }
+    }
+
+    /// <summary>Reads both folders again, after an import.</summary>
+    public static void Reload() { lock (Gate) _models = null; }
+
+    /// <summary>Imported part files that couldn't be used, each with its file name and why. Built-in files that fail stop the load instead.</summary>
+    public static IReadOnlyList<string> UserProblems { get { _ = Models; lock (Gate) return [.. _problems]; } }
+
+    /// <summary>True for a part that came from the user's folder rather than with the app.</summary>
+    public static bool IsUserPart(string partNumber) { _ = Models; lock (Gate) return _userParts.Contains(partNumber); }
+
+    public static IReadOnlyCollection<ModelDef> All => Models.Values;
+
+    public static IEnumerable<ModelDef> OfKind(ModelKind kind) => Models.Values.Where(m => m.Kind == kind);
 
     public static bool TryGet(string partNumber, out ModelDef model) =>
-        Models.Value.TryGetValue(partNumber, out model!);
+        Models.TryGetValue(partNumber, out model!);
 
     public static ModelDef Get(string partNumber) =>
         TryGet(partNumber, out var m) ? m : throw new KeyNotFoundException($"No model named '{partNumber}' in the library.");
+
+    static Dictionary<string, ModelDef> Load()
+    {
+        var models = LoadFolder(DefaultFolder);
+        var user = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var problems = new List<string>();
+        if (_userFolder is { } folder && Directory.Exists(folder))
+        {
+            foreach (var path in Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var def = Parse(File.ReadAllText(path), Path.GetFileName(path));
+                    if (models.TryAdd(def.PartNumber, def)) user.Add(def.PartNumber);
+                    else problems.Add($"{Path.GetFileName(path)}: part number {def.PartNumber} is already in the library, so this file is skipped.");
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    problems.Add(ex is InvalidDataException ? ex.Message : $"{Path.GetFileName(path)}: {ex.Message}");
+                }
+            }
+        }
+        _userParts = user;
+        _problems = problems;
+        return models;
+    }
+
+    /// <summary>The file an imported part of this number is saved in, with characters Windows won't allow replaced.</summary>
+    public static string UserPathFor(string folder, string partNumber)
+    {
+        var bad = Path.GetInvalidFileNameChars();
+        var safe = new string(partNumber.Trim().Select(ch => bad.Contains(ch) ? '_' : ch).ToArray());
+        return Path.Combine(folder, (safe.Length == 0 ? "Part" : safe) + ".json");
+    }
+
+    /// <summary>Writes a part file in the same format as the built-in library, so it reads back with <see cref="Parse"/>.</summary>
+    public static string ToJson(ModelDef def)
+    {
+        var o = new Dictionary<string, object?>
+        {
+            ["partNumber"] = def.PartNumber,
+            ["kind"] = def.Kind.ToString(),
+            ["description"] = def.Description,
+            ["source"] = def.Source,
+            ["license"] = def.License,
+        };
+        if (def.Kind == ModelKind.OpAmp)
+        {
+            o["subcircuitPins"] = "in+ in- v+ v- out";
+            o["subcircuit"] = def.Subcircuit ?? [];
+        }
+        else o["model"] = def.Parameters;
+        return JsonSerializer.Serialize(o, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + Environment.NewLine;
+    }
 
     static readonly JsonSerializerOptions Json = new()
     {

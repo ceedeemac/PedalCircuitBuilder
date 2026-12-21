@@ -286,6 +286,11 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
+                <Button Content="Import SPICE models..." Command="{Binding ImportModelsCommand}" Margin="0,8,0,2"
+                        ToolTip="Add part numbers from a vendor's SPICE model file (.lib, .mod): diodes, transistors, JFETs and op-amps" />
+                <Button Content="Parts folder" Command="{Binding OpenPartsFolderCommand}" Margin="0,2" Padding="6,2" HorizontalAlignment="Left"
+                        ToolTip="Open the folder of imported parts, to copy them between computers or remove one" />
+
                 <!-- Reusable blocks: saved groups of parts, placed like a single part. -->
                 <TextBlock Text="Blocks" FontWeight="Bold" Margin="0,12,0,2" />
                 <ItemsControl ItemsSource="{Binding Blocks}">

@@ -88,6 +88,29 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Opens the Import SPICE models window: diode, transistor, JFET and op-amp models from a
+    /// vendor's model file become part numbers of the user's own, in <see cref="ModelLibrary.UserFolder"/>.
+    /// </summary>
+    [RelayCommand]
+    void ImportModels()
+    {
+        var dialogModel = new ImportModelsViewModel(simulator);
+        var dialog = new ImportModelsWindow { DataContext = dialogModel, Owner = Application.Current.MainWindow };
+        dialog.ShowDialog();
+        if (dialogModel.Outcome.Length == 0) return;
+        // The part number lists read the library when a part is selected, so new parts show up there.
+        Status = dialogModel.Outcome;
+    }
+
+    [RelayCommand]
+    void OpenPartsFolder()
+    {
+        var folder = ModelLibrary.UserFolder ?? ModelLibrary.DefaultUserFolder;
+        Directory.CreateDirectory(folder);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+    }
+
+    /// <summary>
     /// Saves the selected parts as a block for the palette, asking for its name and pin names,
     /// and swaps them for the block on the canvas unless the user unticks that (Ctrl+B).
     /// </summary>

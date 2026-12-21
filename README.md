@@ -74,6 +74,18 @@ them. Added that way: a P-channel JFET kind (2N5460, Fairchild's file), the MPSA
 (a stand-in for the BC109C), the NE5532 and LM741 op-amps, a refitted TL072, and yellow, green
 and blue LEDs.
 
+**Import SPICE models...** (under the parts palette) adds part numbers of your own from a vendor's
+model file. Open a `.lib`, `.mod` or `.cir` file, or paste its text: `SpiceModelParser` finds every
+`.model` (diode, NPN, PNP, N- and P-channel JFET) and `.subckt` in it, handling comments, `+`
+continuation lines and LTspice's part-picker parameters. A subcircuit with five or more pins imports
+as an op-amp: pick which pin is in+, in-, V+, V- and out (guessed from the pin names), and the
+vendor's subcircuit is kept as published, nested in a five-pin wrapper, with spare pins left
+unconnected. Import tries each part in a small test circuit in ngspice and saves the ones that run as
+JSON files in Documents\Pedal Circuit Builder\Parts, in the same format as the built-in library;
+they load alongside it, and **Parts folder** opens that folder. A built-in part number can't be
+replaced. Imported parts stay on that computer, so a design that uses one needs it imported to open
+elsewhere.
+
 Reusable blocks save a group of parts that do one job, such as a tone stack, a clipping stage or
 an input buffer, and put it in the palette under Blocks like a single part. Select the parts and
 press **Save as block...** (Ctrl+B). Every net that leaves the selection becomes one of the block's
