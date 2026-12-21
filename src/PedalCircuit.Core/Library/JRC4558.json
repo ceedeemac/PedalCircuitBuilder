@@ -2,6 +2,8 @@
   "partNumber": "JRC4558",
   "kind": "OpAmp",
   "description": "Bipolar-input op-amp (one half of the dual chip), the classic overdrive op-amp. Boyle macromodel worked out from the datasheet: 3 MHz gain-bandwidth, 1 V/us slew rate, 100 dB open-loop gain, about 50 nA input bias current. Built like the TI macromodels, with B sources in place of POLY.",
+  "source": "Boyle macromodel worked out for this project from the JRC4558 datasheet figures",
+  "license": "Project's own",
   "subcircuitPins": "in+ in- v+ v- out",
   "subcircuit": [
     "C1 11 12 3.0E-12",

@@ -89,7 +89,7 @@ public class CanvasModelTests
             Assert.Equal(new GridPoint(3, 4), part.Position);
         }
 
-        Assert.Equal(["R1", "C1", "L1", "RV1", "D1", "Q1", "Q2", "Q3", "U1", "BAT1", "GND1"], c.Components.Select(p => p.RefDes));
+        Assert.Equal(["R1", "C1", "L1", "RV1", "D1", "Q1", "Q2", "Q3", "Q4", "U1", "BAT1", "GND1"], c.Components.Select(p => p.RefDes));
     }
 
     [Fact]

@@ -1,0 +1,8 @@
+{
+  "partNumber": "Green LED",
+  "kind": "Diode",
+  "description": "Green LED, about 2.1 V forward drop. A common choice for LED clipping.",
+  "source": "Fit for this project to typical 5 mm LED forward voltages (1.85 V at 1 mA and 2.15 V at 20 mA), not to one maker's datasheet",
+  "license": "Project's own",
+  "model": "N=3.38 IS=666f RS=2 BV=5 IBV=10u CJO=3p VJ=0.75 M=0.333"
+}

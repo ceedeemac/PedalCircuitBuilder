@@ -1,0 +1,8 @@
+{
+  "partNumber": "BC548C",
+  "kind": "Npn",
+  "description": "High-gain small-signal NPN (hFE about 520). The modern stand-in for the BC109C and BC549C in silicon fuzzes.",
+  "source": "onsemi BC546-BC548 datasheet, typical BC548C figures: hFE 270/520/300 at 10 uA/2 mA/100 mA, fT 300 MHz, Cobo 1.7 pF, Cibo 10 pF; VBE 0.62 V at 2 mA is the middle of the 0.55 to 0.7 V range. Fitted for this project; VAF=100 V, RB and RC are assumed",
+  "license": "Project's own (fitted to published datasheet figures)",
+  "model": "IS=77.8f BF=600 ISE=178f NE=1.6 IKF=100m VAF=100 RB=10 RC=1 CJC=4.09p MJC=0.33 VJC=0.75 CJE=11.8p MJE=0.33 VJE=0.75 TF=460p"
+}

@@ -3,15 +3,17 @@ using System.Text.Json.Serialization;
 
 namespace PedalCircuit.Core;
 
-public enum ModelKind { Diode, Npn, Pnp, Njf, OpAmp }
+public enum ModelKind { Diode, Npn, Pnp, Njf, OpAmp, Pjf }
 
 /// <summary>
 /// A part number users pick and the SPICE text the deck needs for it: a .model line for a
-/// diode or transistor, or a .subckt block for an op-amp.
+/// diode or transistor, or a .subckt block for an op-amp. <see cref="Source"/> says where the
+/// numbers came from and <see cref="License"/> on what terms they can be shipped.
 /// </summary>
 public sealed record ModelDef(
     string PartNumber, ModelKind Kind, string Parameters,
-    IReadOnlyList<string>? Subcircuit = null, string Description = "")
+    IReadOnlyList<string>? Subcircuit = null, string Description = "",
+    string Source = "", string License = "")
 {
     /// <summary>
     /// The name used in the deck. It starts with a letter (part numbers often start with a digit)
@@ -22,7 +24,7 @@ public sealed record ModelDef(
     string Prefix => Kind switch
     {
         ModelKind.Diode => "D",
-        ModelKind.Njf => "J",
+        ModelKind.Njf or ModelKind.Pjf => "J",
         ModelKind.OpAmp => "OA_",
         _ => "Q",
     };
@@ -32,6 +34,7 @@ public sealed record ModelDef(
         ModelKind.Diode => "D",
         ModelKind.Npn => "NPN",
         ModelKind.Pnp => "PNP",
+        ModelKind.Pjf => "PJF",
         _ => "NJF",
     };
 
@@ -81,7 +84,8 @@ public static class ModelLibrary
     };
 
     sealed record ModelFile(
-        string? PartNumber, ModelKind? Kind, string? Description, string? Model, List<string>? Subcircuit);
+        string? PartNumber, ModelKind? Kind, string? Description, string? Model, List<string>? Subcircuit,
+        string? Source, string? License);
 
     /// <summary>Reads every *.json file in a folder. A file that can't be used stops the load and says which file and why.</summary>
     public static Dictionary<string, ModelDef> LoadFolder(string folder)
@@ -109,17 +113,19 @@ public static class ModelLibrary
         if (f is null || string.IsNullOrWhiteSpace(f.PartNumber))
             throw new InvalidDataException($"{fileName}: needs a \"partNumber\".");
         if (f.Kind is not { } kind)
-            throw new InvalidDataException($"{fileName}: needs a \"kind\": Diode, Npn, Pnp, Njf or OpAmp.");
+            throw new InvalidDataException($"{fileName}: needs a \"kind\": Diode, Npn, Pnp, Njf, Pjf or OpAmp.");
 
         if (kind == ModelKind.OpAmp)
         {
             if (f.Subcircuit is not { Count: > 0 })
                 throw new InvalidDataException($"{fileName}: an op-amp needs \"subcircuit\" lines.");
-            return new ModelDef(f.PartNumber.Trim(), kind, "", f.Subcircuit, f.Description ?? "");
+            return new ModelDef(f.PartNumber.Trim(), kind, "", f.Subcircuit, f.Description ?? "",
+                f.Source?.Trim() ?? "", f.License?.Trim() ?? "");
         }
 
         if (string.IsNullOrWhiteSpace(f.Model))
             throw new InvalidDataException($"{fileName}: needs \"model\" parameters, such as \"IS=1f BF=200\".");
-        return new ModelDef(f.PartNumber.Trim(), kind, f.Model.Trim(), null, f.Description ?? "");
+        return new ModelDef(f.PartNumber.Trim(), kind, f.Model.Trim(), null, f.Description ?? "",
+            f.Source?.Trim() ?? "", f.License?.Trim() ?? "");
     }
 }

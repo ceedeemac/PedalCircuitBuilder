@@ -62,9 +62,17 @@ Keep as A stores a result as A, drawn in green on both plots, with Play A beside
 Part numbers live in `src/PedalCircuit.Core/Library`, one JSON file each, copied next to the app as
 `library\`: add a file to add a part number. New parts: an N-channel JFET (J201) and an op-amp
 (TL072 and JRC4558 as subcircuits, one amplifier per part, with V+ and V- pins to wire to the
-battery and ground), plus the 2N2222 and a red LED. The TL072 is Texas Instruments's macromodel;
-the JRC4558 is a macromodel of the same form built from its datasheet figures. Both use B sources
-in place of POLY, which this ngspice build can't run without its code models.
+battery and ground), plus the 2N2222 and a red LED. The op-amps are Boyle macromodels built from
+their datasheet figures (the TL072 from TI's current datasheet, in place of TI's own 1989 model).
+They use B sources in place of POLY. The engine now loads ngspice's `spice2poly` and `analog` code models itself at
+startup (the shipped `spinit` points at C:/Spice64), so vendor models with POLY sources also run as
+published. Each part file also records a `source` (where its numbers came from) and a `license`
+(on what terms it can be shipped), and the property panel shows them under the description.
+Built-in parts follow one rule: either a vendor file that carries no restrictive notice, or a
+model fitted for this project to a datasheet's published figures and checked in ngspice against
+them. Added that way: a P-channel JFET kind (2N5460, Fairchild's file), the MPSA18 and BC548C
+(a stand-in for the BC109C), the NE5532 and LM741 op-amps, a refitted TL072, and yellow, green
+and blue LEDs.
 
 Reusable blocks save a group of parts that do one job, such as a tone stack, a clipping stage or
 an input buffer, and put it in the palette under Blocks like a single part. Select the parts and

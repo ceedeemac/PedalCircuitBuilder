@@ -1,0 +1,8 @@
+{
+  "partNumber": "Yellow LED",
+  "kind": "Diode",
+  "description": "Yellow LED, about 2.0 V forward drop. Clips a touch later than a red one.",
+  "source": "Fit for this project to typical 5 mm LED forward voltages (1.75 V at 1 mA and 2.05 V at 20 mA), not to one maker's datasheet",
+  "license": "Project's own",
+  "model": "N=3.38 IS=2.09p RS=2 BV=5 IBV=10u CJO=3p VJ=0.75 M=0.333"
+}

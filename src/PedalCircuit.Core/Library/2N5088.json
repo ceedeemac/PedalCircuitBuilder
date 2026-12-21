@@ -2,5 +2,7 @@
   "partNumber": "2N5088",
   "kind": "Npn",
   "description": "High-gain, low-noise NPN, common in fuzz and boost pedals.",
+  "source": "Widely published SPICE parameter set; its original maker wasn't recorded when it was added",
+  "license": "Unverified",
   "model": "IS=5.911f BF=1122 VAF=62.37 NE=1.394 ISE=5.911f IKF=14.92m BR=1.271 NC=2 RB=10 RC=1.61 CJE=4.973p MJE=0.4146 CJC=4.017p MJC=0.3174 TF=821.7p TR=4.673n"
 }

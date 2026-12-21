@@ -22,6 +22,7 @@ public static class PartCatalog
         new("NPN transistor", "Q", name => new NpnTransistor(name, "2N3904")),
         new("PNP transistor", "Q", name => new PnpTransistor(name, "2N3906")),
         new("N-channel JFET", "Q", name => new Jfet(name, "J201")),
+        new("P-channel JFET", "Q", name => new PJfet(name, "2N5460")),
         new("Op-amp", "U", name => new OpAmp(name, "TL072")),
         new("9 V battery", "BAT", name => new Battery(name, 9)),
         new("Ground", "GND", name => new Ground(name)),

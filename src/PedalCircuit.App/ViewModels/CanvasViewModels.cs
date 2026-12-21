@@ -323,6 +323,7 @@ public partial class PartViewModel : ObservableObject
         NpnTransistor => "NPN transistor",
         PnpTransistor => "PNP transistor",
         Jfet => "N-channel JFET",
+        PJfet => "P-channel JFET",
         OpAmp => "Op-amp",
         Battery => "Battery",
         Ground => "Ground",
@@ -479,6 +480,7 @@ public partial class PartViewModel : ObservableObject
         NpnTransistor => ModelsOf(ModelKind.Npn),
         PnpTransistor => ModelsOf(ModelKind.Pnp),
         Jfet => ModelsOf(ModelKind.Njf),
+        PJfet => ModelsOf(ModelKind.Pjf),
         OpAmp => ModelsOf(ModelKind.OpAmp),
         _ => [],
     };
@@ -486,6 +488,12 @@ public partial class PartViewModel : ObservableObject
     /// <summary>What the selected part number is, from its library file, for the property panel.</summary>
     public string PartDescription =>
         Model is Semiconductor s && ModelLibrary.TryGet(s.PartNumber, out var m) ? m.Description : "";
+
+    /// <summary>Where the selected part number's model came from, and its terms, for the property panel.</summary>
+    public string PartSource =>
+        Model is Semiconductor s && ModelLibrary.TryGet(s.PartNumber, out var m) && m.Source.Length > 0
+            ? $"Model: {m.Source}" + (m.License.Length > 0 ? $" ({m.License})" : "")
+            : "";
 
     static IReadOnlyList<string> ModelsOf(ModelKind kind) =>
         ModelLibrary.OfKind(kind).Select(m => m.PartNumber).Order().ToList();
@@ -500,6 +508,7 @@ public partial class PartViewModel : ObservableObject
             OnPropertyChanged();
             OnPropertyChanged(nameof(ValueLabel));
             OnPropertyChanged(nameof(PartDescription));
+            OnPropertyChanged(nameof(PartSource));
             Editor.NotifyChanged();
         }
     }

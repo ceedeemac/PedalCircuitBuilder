@@ -1,0 +1,8 @@
+{
+  "partNumber": "2N5460",
+  "kind": "Pjf",
+  "description": "P-channel JFET, pinch-off about +1.8 V. Lets a JFET stage run from the positive rail, as in some boosts and buffers.",
+  "source": "Fairchild Semiconductor 2N5460 model (2008), as published by onsemi. ALPHA, VK, N and ISR are left out because ngspice's JFET model doesn't use them",
+  "license": "The vendor file carries no copyright or terms-of-use notice",
+  "model": "VTO=-1.8 BETA=480.47u LAMBDA=6.8021m RD=0.52 RS=0.53 IS=1.0937n CGD=2.0248p CGS=8.4836p M=0.14 PB=0.464 KF=5.3542u AF=0.19123 BETATCE=-0.566 VTOTC=-2.5m"
+}

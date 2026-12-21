@@ -2,5 +2,7 @@
   "partNumber": "Red LED",
   "kind": "Diode",
   "description": "Red LED, about 1.8 V forward drop. Used as hard clipping diodes.",
+  "source": "Widely published SPICE parameter set; its original maker wasn't recorded when it was added",
+  "license": "Unverified",
   "model": "IS=93.2p RS=42m N=3.73 BV=4 IBV=10u CJO=2.97p VJ=0.75 M=0.333 TT=4.32u"
 }

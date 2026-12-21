@@ -128,6 +128,7 @@ public abstract class Semiconductor(string refDes, string partNumber) : Componen
         ModelKind.Npn => "NPN transistor",
         ModelKind.Pnp => "PNP transistor",
         ModelKind.Njf => "N-channel JFET",
+        ModelKind.Pjf => "P-channel JFET",
         _ => "op-amp",
     };
 }
@@ -185,10 +186,10 @@ public sealed class PnpTransistor(string refDes, string partNumber = "2N3906") :
     protected override ModelKind Kind => ModelKind.Pnp;
 }
 
-/// <summary>An N-channel JFET. Pins sit where a BJT's do: drain top right, gate left, source bottom right.</summary>
-public sealed class Jfet : Semiconductor
+/// <summary>A JFET. Pins sit where a BJT's do: drain top right, gate left, source bottom right.</summary>
+public abstract class JfetBase : Semiconductor
 {
-    public Jfet(string refDes, string partNumber = "J201") : base(refDes, partNumber)
+    protected JfetBase(string refDes, string partNumber) : base(refDes, partNumber)
     {
         Drain = AddPin("D", 2, -2);
         Gate = AddPin("G", -2, 0);
@@ -200,7 +201,6 @@ public sealed class Jfet : Semiconductor
     public Pin Source { get; }
 
     public override string SpicePrefix => "J";
-    protected override ModelKind Kind => ModelKind.Njf;
 
     public override IEnumerable<string> ToSpiceLines(Func<Pin, string> netOf) =>
         [$"{SpiceName} {netOf(Drain)} {netOf(Gate)} {netOf(Source)} {ModelName}"];
@@ -208,6 +208,18 @@ public sealed class Jfet : Semiconductor
     // The channel conducts at DC. The gate junction leaks a little, as a BJT's base does,
     // and in a pedal the gate always has a resistor to ground anyway.
     public override IEnumerable<(Pin A, Pin B)> DcPaths => [(Drain, Source), (Gate, Source)];
+}
+
+/// <summary>An N-channel JFET, such as the J201.</summary>
+public sealed class Jfet(string refDes, string partNumber = "J201") : JfetBase(refDes, partNumber)
+{
+    protected override ModelKind Kind => ModelKind.Njf;
+}
+
+/// <summary>A P-channel JFET, such as the 2N5460: the source sits at the positive end.</summary>
+public sealed class PJfet(string refDes, string partNumber = "2N5460") : JfetBase(refDes, partNumber)
+{
+    protected override ModelKind Kind => ModelKind.Pjf;
 }
 
 /// <summary>

@@ -1,0 +1,8 @@
+{
+  "partNumber": "MPSA18",
+  "kind": "Npn",
+  "description": "Very high-gain, low-noise NPN (hFE about 1,100). Popular in fuzz and boost builds that want lots of gain.",
+  "source": "onsemi MPSA18 datasheet (Rev. 6), typical figures: hFE 580/850/1,100/1,150 at 10 uA/100 uA/1 mA/10 mA, VBE 0.6 V at 1 mA, fT 160 MHz, Ccb 1.7 pF, Ceb 5.6 pF. Fitted for this project; VAF=100 V, RB and RC are assumed, as the datasheet doesn't give them",
+  "license": "Project's own (fitted to published datasheet figures)",
+  "model": "IS=84.2f BF=1510 ISE=17.8f NE=1.4 IKF=80m VAF=100 RB=10 RC=1 CJC=3.33p MJC=0.33 VJC=0.75 CJE=6.63p MJE=0.33 VJE=0.75 TF=680p"
+}

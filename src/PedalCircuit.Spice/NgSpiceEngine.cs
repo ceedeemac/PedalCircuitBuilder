@@ -34,6 +34,46 @@ public sealed class NgSpiceEngine : ISimulator
 
         int rc = ngSpice_Init(_sendChar, _sendStat, _exit, IntPtr.Zero, IntPtr.Zero, _bgRunning, IntPtr.Zero);
         if (rc != 0) throw new InvalidOperationException($"ngSpice_Init failed ({rc}).");
+        LoadCodeModels();
+    }
+
+    /// <summary>
+    /// The XSPICE code models this app loads, from ngspice\lib\ngspice next to ngspice.dll.
+    /// spice2poly lets vendor models with POLY sources (most op-amp macromodels) run as
+    /// published; analog holds the behavioural blocks that some of those models use.
+    /// </summary>
+    public static readonly IReadOnlyList<string> CodeModels = ["spice2poly.cm", "analog.cm"];
+
+    /// <summary>Code models that loaded, so a test can check them. Empty if none did.</summary>
+    public IReadOnlyList<string> LoadedCodeModels { get; private set; } = [];
+
+    /// <summary>What ngspice printed while starting up and loading code models, for a failing test to show.</summary>
+    public string StartupLog { get; private set; } = "";
+
+    /// <summary>
+    /// The shipped spinit names the code models by an absolute C:/Spice64 path, and the shared
+    /// library looks for spinit under C:/Spice64 as well, so nothing loads them on its own.
+    /// Load them here by their real path instead. A model that fails to load is left out
+    /// (its error is in the log): the app still runs, only POLY models won't.
+    /// </summary>
+    void LoadCodeModels()
+    {
+        var dir = Path.Combine(NativeFolder, "lib", "ngspice");
+        var loaded = new List<string>();
+        foreach (var name in CodeModels)
+        {
+            var path = Path.Combine(dir, name);
+            if (!File.Exists(path)) continue;
+            // ngspice splits commands on spaces. Single quotes keep the path one word and are
+            // dropped (double quotes would stay in the file name).
+            // The command returns 0 even when the load fails, so read the log for the error.
+            int before;
+            lock (_log) before = _log.Length;
+            ngSpice_Command($"codemodel '{path.Replace('\\', '/')}'");
+            if (!Log()[before..].Contains("couldn't be loaded", StringComparison.OrdinalIgnoreCase)) loaded.Add(name);
+        }
+        LoadedCodeModels = loaded;
+        StartupLog = Log();
     }
 
     int OnSendChar(IntPtr text, int id, IntPtr user)

@@ -83,6 +83,27 @@ public class NetlistSimulationTests
                 break;
             }
 
+            case ModelKind.Pjf:
+            {
+                // Mirror of the N-channel stage: source at the top through RS, drain load to ground,
+                // and the gate held at the battery through RG (a P-channel gate must not sit below
+                // its source), so the input comes in through a capacitor.
+                var bat = c.Add(new Battery());
+                var j = c.Add(new PJfet("Q1", partNumber));
+                var rd = c.Add(new Resistor("RD", 10e3));
+                var rs = c.Add(new Resistor("RS", 1e3));
+                var rg = c.Add(new Resistor("RG", 1e6));
+                var cin = c.Add(new Capacitor("CIN", 100e-9));
+                c.Connect(r1.B, cin.A);
+                c.ConnectAll(cin.B, j.Gate, rg.A);
+                c.ConnectAll(bat.Plus, rs.A, rg.B);
+                c.Connect(rs.B, j.Source);
+                c.Connect(j.Drain, rd.A);
+                c.ConnectAll(gnd.Pin, rd.B, bat.Minus);
+                c.OutputPin = j.Drain;
+                break;
+            }
+
             case ModelKind.OpAmp:
                 OpAmpCircuits.NonInverting(c, r1, gnd, partNumber, gain: 11);
                 break;

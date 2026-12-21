@@ -353,6 +353,7 @@
                         <TextBlock Text="Part number" Style="{StaticResource FieldLabel}" />
                         <ComboBox ItemsSource="{Binding PartNumbers}" SelectedItem="{Binding PartNumber}" />
                         <TextBlock Text="{Binding PartDescription}" Foreground="#999" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding PartSource}" Foreground="#777" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>
 
                     <StackPanel Visibility="{Binding HasWiper, Converter={StaticResource BoolToVis}}">

@@ -59,6 +59,10 @@ internal static class NgSpiceNative
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr ngSpice_AllVecs([MarshalAs(UnmanagedType.LPUTF8Str)] string plotname);
 
+    /// <summary>The ngspice folder copied next to this assembly, in its shipped layout.</summary>
+    public static string NativeFolder =>
+        Path.Combine(Path.GetDirectoryName(typeof(NgSpiceNative).Assembly.Location) ?? AppContext.BaseDirectory, "ngspice");
+
     static bool _resolverSet;
 
     /// <summary>
@@ -72,8 +76,7 @@ internal static class NgSpiceNative
         NativeLibrary.SetDllImportResolver(typeof(NgSpiceNative).Assembly, (name, asm, path) =>
         {
             if (name != Lib) return IntPtr.Zero;
-            var dir = Path.GetDirectoryName(asm.Location) ?? AppContext.BaseDirectory;
-            var full = Path.Combine(dir, "ngspice", "dll-vs", "ngspice.dll");
+            var full = Path.Combine(NativeFolder, "dll-vs", "ngspice.dll");
             if (!File.Exists(full))
                 throw new DllNotFoundException($"ngspice.dll not found at {full}. Check that lib\\ngspice is in the repo and the project was built.");
             return NativeLibrary.Load(full);

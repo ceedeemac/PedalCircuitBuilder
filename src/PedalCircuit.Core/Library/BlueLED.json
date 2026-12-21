@@ -1,0 +1,8 @@
+{
+  "partNumber": "Blue LED",
+  "kind": "Diode",
+  "description": "Blue LED, about 3 V forward drop. Very loud, open clipping; a pair needs a big signal to clip at all.",
+  "source": "Fit for this project to typical 5 mm LED forward voltages (2.65 V at 1 mA and 3.1 V at 20 mA), not to one maker's datasheet",
+  "license": "Project's own",
+  "model": "N=3.85 IS=2.92f RS=8 BV=5 IBV=10u CJO=30p VJ=0.75 M=0.333"
+}
