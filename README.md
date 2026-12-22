@@ -1,110 +1,142 @@
 # The Pedal Circuit Builder
 
 Draw a guitar pedal circuit, simulate it with ngspice, and hear the result.
-C# / WPF on .NET 10, Windows only, x64.
 
-## Open and run
+Drag parts onto a canvas, wire them up, pick a note or a chord, and press **Run**. Change a
+resistor, run it again, and hear the difference. It's a Windows desktop app (64-bit only),
+written in C# and WPF on .NET 10.
 
-1. Open `PedalCircuitBuilder.slnx` in Visual Studio 2026.
-2. Set **PedalCircuit.App** as the startup project (right-click it, *Set as Startup Project*).
-3. Press F5. Pick a demo circuit, press **Run**, then **Play Output**.
+## Get started
 
-Tests: *Test > Run All Tests* in Visual Studio, or `dotnet test` from this folder.
+You need Windows and Visual Studio 2026 with the **.NET desktop development** workload.
+ngspice is included, so there is nothing else to install.
 
-## Projects
+1. Clone the repository:
+
+   ```powershell
+   git clone https://github.com/ceedeemac/PedalCircuitBuilder.git
+   ```
+
+2. Open `PedalCircuitBuilder.slnx` in Visual Studio.
+3. Right-click **PedalCircuit.App** and choose *Set as Startup Project*.
+4. Press F5. The app opens with a transistor boost on the canvas.
+5. Press **Run**, then **Play Output**. **Play Input** plays the note without the pedal.
+
+Two more circuits are in the demo list: an op-amp distortion with a Drive knob (RV1), and an
+RC low-pass filter.
+
+## Draw a circuit
+
+| To do this | Do this |
+|---|---|
+| Add a part | Click it in the palette, or drag it onto the canvas |
+| Wire two pins | Drag from one pin to the other |
+| Mark the input or output | Right-click a pin |
+| Rotate or remove the selected parts | R, Delete |
+| Delete a wire | Alt+click it |
+| Bend a wire | Double-click it, then drag the bend. Double-click the bend to remove it |
+| Move a part's label | Drag it. Double-click it to put it back |
+| Undo, redo | Ctrl+Z, Ctrl+Y |
+| New, open, save | Ctrl+N, Ctrl+O, Ctrl+S |
+
+Every circuit needs a ground, an input and an output. Select a part to change its name, value or
+part number in the Properties panel. Resistors, capacitors, inductors and pots also have a slider
+that steps through standard E12 values.
+
+If something is wired wrong, Run explains the problem in plain words and turns the parts
+involved red.
+
+Designs are saved as `.pedal` files, which hold the circuit and the input note as readable JSON.
+
+## Choose what goes in
+
+The **Input Signals** panel sets the note: 1 to 10 partials, each with a frequency, amplitude,
+decay, phase and delay, and a note length of up to 10 seconds. Fill it in by hand or start from:
+
+- **Test signal:** a low E string, an A string, an E5 power chord, or a steady 440 Hz tone for
+  measuring gain and clipping.
+- **Chord:** a strummed guitar chord. Pick the root, type and fingering, open or barre.
+
+## Listen and measure
+
+- **Waveform** shows the input in grey and the output in orange. The mouse wheel zooms, dragging
+  pans, and a double-click shows the whole note.
+- **Spectrum** shows both from 20 Hz to 20 kHz, so you can see the harmonics a circuit adds.
+- **Keep as A** holds on to a result, drawn in green, to compare with the next one.
+- **Auto-run** simulates shortly after each change, and **Play after run** plays each result.
+- **Show DC bias** puts each node's DC voltage on the canvas.
+- **Bias check** flags an NPN or PNP transistor that is cut off or saturated, and suggests a fix.
+- **Save WAV** exports the output.
+
+## Parts
+
+The palette has resistors, capacitors, inductors, potentiometers, diodes and LEDs, NPN and PNP
+transistors, N- and P-channel JFETs, op-amps, a 9 V battery and ground.
+
+The built-in part numbers are:
+
+- **Diodes and LEDs:** 1N4148, 1N914, 1N34A, and red, yellow, green and blue LEDs
+- **Transistors:** 2N2222, 2N3904, 2N5088, BC548C and MPSA18 (NPN), and 2N3906 (PNP)
+- **JFETs:** J201 (N-channel) and 2N5460 (P-channel)
+- **Op-amps:** TL072, JRC4558, NE5532 and LM741
+
+An op-amp part is a single amplifier. Wire its V+ and V- pins to the battery and ground.
+
+Each part number is a JSON file in `src/PedalCircuit.Core/Library` that records where its numbers
+came from and on what terms. The Properties panel shows both.
+
+### Import your own
+
+**Import SPICE models...** adds part numbers from a vendor's `.lib`, `.mod` or `.cir` file, or
+from pasted text. It reads diodes, NPN and PNP transistors, JFETs, and op-amp subcircuits. For an
+op-amp, you confirm which pin is which.
+
+Each model is tried in ngspice, and the ones that run are saved in
+`Documents\Pedal Circuit Builder\Parts`. They stay on your computer, so anyone who opens a design
+that uses one needs to import it too.
+
+### Reusable blocks
+
+A block is a group of parts, such as a tone stack or a clipping stage, that you can use like a
+single part. Select the parts and press **Save as block...** (Ctrl+B). The block appears in the
+palette, and any pots inside it show up as knobs in the Properties panel. **Unpack into parts**
+opens it up again.
+
+Blocks are saved in `Documents\Pedal Circuit Builder\Blocks`. A design keeps its own copy of the
+blocks it uses, so it opens on any computer.
+
+## For developers
 
 | Project | What it holds |
 |---|---|
-| `src/PedalCircuit.Core` | Domain model (`FreqDef`, `Signal`, parts, `Circuit`), `SignalRules`, `SignalPresets`, `SignalSynth`, `Netlister`, `DeckWriter`, `SpectrumAnalyzer` (MathNet FFT), `BiasCheck`, `DesignFile` (.pedal save and open), `UndoHistory`, `PreferredValues` (E12), the JSON part library in `Library/`, demo circuits, `ISimulator` and `IAudioOutput`. No UI, no native code. |
-| `src/PedalCircuit.Spice` | `NgSpiceEngine`: P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output. |
-| `src/PedalCircuit.Audio` | `AudioPlayer` (NAudio playback and WAV export). |
-| `src/PedalCircuit.App` | WPF app: Nodify canvas with schematic parts, parts palette, property panel, toolbar, freqDef editor, zoomable waveform plot, deck and log tabs. |
-| `tests/PedalCircuit.Tests` | xUnit tests for values, the netlister and the deck writer, plus real ngspice runs. |
+| `src/PedalCircuit.Core` | Circuits, the netlister, file formats, the part library, signals and analysis. No UI, no native code. |
+| `src/PedalCircuit.Spice` | The wrapper around `ngspice.dll`. |
+| `src/PedalCircuit.Audio` | Playback and WAV export, using NAudio. |
+| `src/PedalCircuit.App` | The WPF app, with a Nodify canvas. |
+| `tests/PedalCircuit.Tests` | xUnit tests, including real ngspice runs. |
 
-## Where the build plan stands
+Run the tests with *Test > Run All Tests* in Visual Studio, or from this folder:
 
-Done: step 1 (set up), step 2 (hello ngspice), step 3 (hear it), step 4 (component
-model and netlister), step 5 (canvas), step 6 (full loop), step 7 (analysis) and step 8 (polish). Circuits are parts and wires
-(`src/PedalCircuit.Core/Circuits`): `Netlister` turns a `Circuit` into SPICE lines and
-reports wiring problems in plain words before ngspice sees them.
+```powershell
+dotnet test PedalCircuitBuilder.slnx
+```
 
-The canvas edits a real `Circuit`. Drag parts in from the palette, drag from pin to pin
-to wire them, press R to rotate and Delete to remove, Alt+click a wire to delete it, and
-right-click a pin to mark it IN or OUT. The property panel edits the selected part's name,
-value, part number or pot wiper. Run simulates what's on the canvas, and parts with
-problems turn red. Load demo puts a demo circuit on the canvas to edit.
+[CLAUDE.md](CLAUDE.md) covers how a run works, the design decisions, how to add parts, and the
+Git workflow.
 
-The input note is set in the freqDef editor along the bottom: 1 to 10 partials (frequency,
-amplitude, decay, phase, delay), a note length, and test signals such as Low E string and a
-440 Hz test tone. The Chord row fills the partials with a strummed guitar chord from chords-db
-(MIT): pick a root, type and fingering, open or barre. Bad values turn red with the reason, and
-Run waits until they're fixed. Play Input plays the dry note straight away: `SignalSynth`
-computes it in C# with SPICE's SIN formula, and a test checks it against ngspice. The waveform plot shows the whole note, input in grey and output in
-orange; the mouse wheel zooms, dragging pans and a double-click shows it all again. It says when
-the output is out of date with the circuit or the note.
+## What's next
 
-After each run the engine also solves the DC operating point. A Spectrum tab beside the
-waveform shows both spectra from 20 Hz to 20 kHz in dB, with a hover readout. "Show DC bias"
-puts each net's DC voltage on the canvas (grey when out of date, and in every pin's tooltip).
-The bias check flags a transistor that is cut off (Vbe under 0.5 V) or saturated (Vce under
-0.3 V): it turns amber, and the Bias check tab says why and what to change.
+The next big goal is an AI interface, where you connect the AI of your choice and ask for a pedal
+in words. It hasn't been started.
 
-Step 8 added the rest of the editing loop. New, Open, Save and Save As keep designs in readable
-JSON `.pedal` files (parts, wires and their bends, IN and OUT marks, the partials and the note
-length); the title shows a * for unsaved changes, and the app asks before losing them. Undo and
-redo (Ctrl+Z, Ctrl+Y) cover every edit, including the partials: each step is a snapshot of the
-design in the same format as a saved file, and a whole drag is one step. Double-click a wire to
-add a bend, drag a bend to move it, double-click it to remove it. Auto-run runs half a second
-after each change, and Play after run plays each result. Resistors, capacitors, inductors and
-pots get a slider that steps through standard E12 values from a tenth to ten times the value.
-Keep as A stores a result as A, drawn in green on both plots, with Play A beside Play Output.
+## Third-party software
 
-Part numbers live in `src/PedalCircuit.Core/Library`, one JSON file each, copied next to the app as
-`library\`: add a file to add a part number. New parts: an N-channel JFET (J201) and an op-amp
-(TL072 and JRC4558 as subcircuits, one amplifier per part, with V+ and V- pins to wire to the
-battery and ground), plus the 2N2222 and a red LED. The op-amps are Boyle macromodels built from
-their datasheet figures (the TL072 from TI's current datasheet, in place of TI's own 1989 model).
-They use B sources in place of POLY. The engine now loads ngspice's `spice2poly` and `analog` code models itself at
-startup (the shipped `spinit` points at C:/Spice64), so vendor models with POLY sources also run as
-published. Each part file also records a `source` (where its numbers came from) and a `license`
-(on what terms it can be shipped), and the property panel shows them under the description.
-Built-in parts follow one rule: either a vendor file that carries no restrictive notice, or a
-model fitted for this project to a datasheet's published figures and checked in ngspice against
-them. Added that way: a P-channel JFET kind (2N5460, Fairchild's file), the MPSA18 and BC548C
-(a stand-in for the BC109C), the NE5532 and LM741 op-amps, a refitted TL072, and yellow, green
-and blue LEDs.
-
-**Import SPICE models...** (under the parts palette) adds part numbers of your own from a vendor's
-model file. Open a `.lib`, `.mod` or `.cir` file, or paste its text: `SpiceModelParser` finds every
-`.model` (diode, NPN, PNP, N- and P-channel JFET) and `.subckt` in it, handling comments, `+`
-continuation lines and LTspice's part-picker parameters. A subcircuit with five or more pins imports
-as an op-amp: pick which pin is in+, in-, V+, V- and out (guessed from the pin names), and the
-vendor's subcircuit is kept as published, nested in a five-pin wrapper, with spare pins left
-unconnected. Import tries each part in a small test circuit in ngspice and saves the ones that run as
-JSON files in Documents\Pedal Circuit Builder\Parts, in the same format as the built-in library;
-they load alongside it, and **Parts folder** opens that folder. A built-in part number can't be
-replaced. Imported parts stay on that computer, so a design that uses one needs it imported to open
-elsewhere.
-
-Reusable blocks save a group of parts that do one job, such as a tone stack, a clipping stage or
-an input buffer, and put it in the palette under Blocks like a single part. Select the parts and
-press **Save as block...** (Ctrl+B). Every net that leaves the selection becomes one of the block's
-pins: IN and OUT where the marks were, V+ for a wire to the battery, P1, P2... for the rest, each
-of which can be renamed and moved to another side of the box. A wire to ground needs no pin: the
-block gets a ground of its own. The selected parts are swapped for the block, wired the same way,
-unless you untick that. Each block on the canvas holds its own copy of the parts inside, so its
-pots show as knobs in the property panel and turn on that block alone; **Unpack into parts** opens
-it back up to edit. A design saves its blocks' insides, so it opens anywhere. `BlockMaker` makes,
-places and unpacks blocks, and `Netlister` opens each block up into its parts (named B1_R1 for R1
-inside block B1) before writing the deck, so every check and the bias check see inside it; a
-problem inside a block turns the block red. Saved blocks are `.block` files (the same JSON as a
-part in a `.pedal` file) in Documents\Pedal Circuit Builder\Blocks: **Folder** opens it to copy
-blocks between computers, and right-clicking a block in the palette removes it.
-
-## ngspice
-
-`lib/ngspice` holds the official ngspice 47 shared-library build (`ngspice-47_dll_64.7z`
-from SourceForge), plus `sndfile.dll` and `samplerate.dll` from the full ngspice 47
-Windows build, which `ngspice.dll` needs at load time.
-ngspice is BSD-3-Clause; libsndfile is LGPL-2.1 and libsamplerate is BSD-2-Clause,
-both used unmodified as separate DLLs.
+- **ngspice 47** (BSD-3-Clause) is in `lib/ngspice`. It is the official shared-library build
+  (`ngspice-47_dll_64.7z` from SourceForge), plus `sndfile.dll` and `samplerate.dll` from the full
+  Windows build, which `ngspice.dll` needs at load time.
+- **libsndfile** (LGPL-2.1) and **libsamplerate** (BSD-2-Clause) are used unmodified, as separate
+  DLLs.
+- **chords-db** (MIT) supplies the chord fingerings. Its license is in
+  `src/PedalCircuit.Core/Chords/LICENSE-chords-db.txt`.
+- **Nodify**, **NAudio**, **CommunityToolkit.Mvvm** and **Math.NET Numerics** (all MIT) are
+  restored from NuGet.
