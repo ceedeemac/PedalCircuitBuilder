@@ -203,6 +203,9 @@ public partial class MainViewModel : ObservableObject
     string? _filePath;
     string? _savedState;
 
+    /// <summary>The file behind each design in the undo history, for when Undo or Redo goes back to that design.</summary>
+    readonly Dictionary<int, (string? Path, string? SavedState)> _files = [];
+
     /// <summary>True when the design differs from the file it came from (or from the empty canvas or demo it started as).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
@@ -219,6 +222,7 @@ public partial class MainViewModel : ObservableObject
         _filePath = path;
         var state = CaptureState();
         _savedState = state;
+        _files.Clear();
         if (state is not null) _history.Reset(state);
         IsDirty = false;
         OnPropertyChanged(nameof(DesignName));
@@ -385,7 +389,8 @@ public partial class MainViewModel : ObservableObject
     void Undo()
     {
         FlushSnapshot();
-        if (_history.Undo() is { } state) Restore(state);
+        int document = _history.Document;
+        if (_history.Undo() is { } state) Restore(state, document);
     }
     bool CanUndo() => _history.CanUndo || _snapshotTimer.IsEnabled;
 
@@ -393,7 +398,8 @@ public partial class MainViewModel : ObservableObject
     void Redo()
     {
         FlushSnapshot();
-        if (_history.Redo() is { } state) Restore(state);
+        int document = _history.Document;
+        if (_history.Redo() is { } state) Restore(state, document);
     }
     bool CanRedo() => _history.CanRedo && !_snapshotTimer.IsEnabled;
 
@@ -434,9 +440,57 @@ public partial class MainViewModel : ObservableObject
         RestoreBias();
     }
 
-    /// <summary>Puts a snapshot back on screen, keeping the selection and the view.</summary>
-    void Restore(string state)
+    // ===================== Circuits from an AI =====================
+
+    /// <summary>
+    /// Puts a circuit the user's AI built on the canvas, as a new untitled design. It isn't tied to the
+    /// file that was open, so Save can't write over that file. One Undo brings back the old design and its file.
+    /// </summary>
+    /// <param name="circuit">The circuit, already laid out.</param>
+    /// <returns>What to tell the AI.</returns>
+    public AppReply ShowFromAi(Circuit circuit)
     {
+        if (Editor.IsDragging) return new(false, "The user is dragging something on the canvas. Ask them to let go, then show the circuit again.");
+        FlushSnapshot();
+        int document = _history.Document;
+        _restoring = true;
+        try { Editor.Load(circuit); }
+        finally { _restoring = false; }
+        if (CaptureState() is { } state && _history.Record(state, newDocument: true))
+        {
+            _files[document] = (_filePath, _savedState);
+            SetFile(null, null);
+        }
+        RefreshUndoCommands();
+        RecheckStale();   // before the voltages: they only go back on if this is the circuit the last run simulated
+        RestoreBias();
+        ScheduleAutoRun();
+        DrawingReplaced?.Invoke(this, EventArgs.Empty);
+        Status = "Your AI put this circuit on the canvas. Press Run to simulate it. Undo brings back what was here before.";
+        return new(true, "The circuit is on the canvas as a new, unsaved design. The user can press Run and then Play Output to hear it. Undo brings back what was there before.");
+    }
+
+    /// <summary>Changes which file the design on the canvas belongs to.</summary>
+    void SetFile(string? path, string? savedState)
+    {
+        _filePath = path;
+        _savedState = savedState;
+        UpdateDirty();
+        OnPropertyChanged(nameof(DesignName));
+        OnPropertyChanged(nameof(WindowTitle));
+    }
+
+    /// <summary>Puts a snapshot back on screen, keeping the selection and the view.</summary>
+    /// <param name="state">The snapshot to show.</param>
+    /// <param name="fromDocument">The design that was on screen until now.</param>
+    void Restore(string state, int fromDocument)
+    {
+        if (_history.Document != fromDocument)
+        {
+            _files[fromDocument] = (_filePath, _savedState);
+            var (path, saved) = _files.GetValueOrDefault(_history.Document);
+            SetFile(path, saved);
+        }
         var design = DesignFile.FromJson(state);
         var selected = Editor.SelectedIndices();
         _restoring = true;

@@ -28,6 +28,22 @@ public partial class MainWindow : Window
         };
     }
 
+    /// <summary>True while a message or dialog is open over the window. Windows turns the window off until it closes.</summary>
+    public bool IsBlockedByDialog => !IsWindowEnabled(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    static extern bool IsWindowEnabled(IntPtr window);
+
+    /// <summary>Shows a circuit from the user's AI, and brings the window up if it was minimized.</summary>
+    public AppReply ShowFromAi(MainViewModel vm, Circuit circuit)
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        var reply = vm.ShowFromAi(circuit);
+        Activate();   // Windows may only flash the taskbar button, as another app has the focus
+        return reply;
+    }
+
     EditorViewModel Editor => ((MainViewModel)DataContext).Editor;
 
     /// <summary>Click a palette button: place the part in the middle of what the canvas shows.</summary>

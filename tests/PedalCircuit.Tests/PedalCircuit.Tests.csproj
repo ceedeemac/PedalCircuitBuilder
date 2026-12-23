@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PedalCircuit.Core\PedalCircuit.Core.csproj" />
+    <ProjectReference Include="..\..\src\PedalCircuit.Mcp\PedalCircuit.Mcp.csproj" />
     <ProjectReference Include="..\..\src\PedalCircuit.Spice\PedalCircuit.Spice.csproj" />
   </ItemGroup>
 

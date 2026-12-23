@@ -106,6 +106,28 @@ opens it up again.
 Blocks are saved in `Documents\Pedal Circuit Builder\Blocks`. A design keeps its own copy of the
 blocks it uses, so it opens on any computer.
 
+## Ask an AI for a pedal
+
+Connect Claude Desktop, and you can type "Build me a fuzz with volume and tone knobs". It picks the
+parts, simulates the circuit, fixes its mistakes, and puts the result on your canvas. You need the
+[Claude Desktop](https://claude.com/download) app for Windows, signed in to your account.
+
+1. In Visual Studio, choose *Build > Build Solution*.
+2. Start the Pedal Circuit Builder once, so the helper can find it later.
+3. In Claude Desktop, open *Settings > Extensions*. Drag in `PedalCircuitBuilder.mcpb` from
+   `src\PedalCircuit.Mcp\bin\x64\Debug\net10.0`, then choose *Install*.
+4. Start a new chat and ask for a pedal. Claude may ask before it uses each tool.
+
+The circuit arrives as a new, unsaved design, so it never overwrites your files. **Undo** brings
+back what was on the canvas. Claude works from measurements and can't hear the result, so the tone
+is yours to judge. It can't see changes you make on the canvas yet.
+
+It can build boosts, fuzzes, overdrives, distortions, filters and tone controls. Echo, reverb and
+chorus need parts the library doesn't have. The circuits it works on are sent to Anthropic as part
+of your chat, and each request uses some of your Claude allowance.
+
+After you update the Pedal Circuit Builder, build it and install the new `.mcpb` file again.
+
 ## For developers
 
 | Project | What it holds |
@@ -113,6 +135,7 @@ blocks it uses, so it opens on any computer.
 | `src/PedalCircuit.Core` | Circuits, the netlister, file formats, the part library, signals and analysis. No UI, no native code. |
 | `src/PedalCircuit.Spice` | The wrapper around `ngspice.dll`. |
 | `src/PedalCircuit.Audio` | Playback and WAV export, using NAudio. |
+| `src/PedalCircuit.Mcp` | The helper that Claude Desktop runs, and its `.mcpb` package. |
 | `src/PedalCircuit.App` | The WPF app, with a Nodify canvas. |
 | `tests/PedalCircuit.Tests` | xUnit tests, including real ngspice runs. |
 
@@ -127,8 +150,8 @@ Git workflow.
 
 ## What's next
 
-The next big goal is an AI interface, where you connect the AI of your choice and ask for a pedal
-in words. It hasn't been started.
+Next, the AI will be able to read what is on the canvas, so you can ask for changes such as "less
+harsh" after editing a circuit yourself. After that come other AI apps, and a delay part for echo pedals.
 
 ## Third-party software
 
@@ -141,3 +164,4 @@ in words. It hasn't been started.
   `src/PedalCircuit.Core/Chords/LICENSE-chords-db.txt`.
 - **Nodify**, **NAudio**, **CommunityToolkit.Mvvm** and **Math.NET Numerics** (all MIT) are
   restored from NuGet.
+- The **MCP C# SDK** (Apache-2.0) connects the helper to AI apps. It is restored from NuGet too.

@@ -28,7 +28,7 @@ dotnet test PedalCircuitBuilder.slnx
   the files in `lib/ngspice`.
 - A running copy of the app locks the build output. If the build fails on a locked file, ask
   for the app to be closed, or build to another output folder. Don't kill the process.
-- The tests cover Core and Spice, not the WPF app. Say so when a UI change has only been
+- The tests cover Core, Spice and the AI helper, not the WPF app. Say so when a UI change has only been
   built and not tried in the running app.
 
 ## Project layout
@@ -38,8 +38,9 @@ dotnet test PedalCircuitBuilder.slnx
 | `src/PedalCircuit.Core` (net10.0) | Domain model, netlister, file formats, part library, signal and analysis code. No UI, no native code. | none |
 | `src/PedalCircuit.Spice` (net10.0) | `NgSpiceEngine`, the P/Invoke wrapper around `ngspice.dll`. Copies `lib/ngspice` into the build output under `ngspice\`. | Core |
 | `src/PedalCircuit.Audio` (net10.0-windows) | NAudio playback and WAV export. | Core |
+| `src/PedalCircuit.Mcp` (net10.0) | The helper an AI app starts: an MCP server with three tools, and the `.mcpb` package for Claude Desktop. | Core, Spice |
 | `src/PedalCircuit.App` (net10.0-windows, WPF) | Nodify canvas, MVVM with CommunityToolkit.Mvvm. | Core, Spice, Audio |
-| `tests/PedalCircuit.Tests` (xUnit) | Core tests and real ngspice runs. | Core, Spice |
+| `tests/PedalCircuit.Tests` (xUnit) | Core tests, real ngspice runs, and the helper driven by a real MCP client. | Core, Spice, Mcp |
 
 Rules:
 - Keep `PedalCircuit.Core` free of UI, WPF and native code. Everything else depends on it.
@@ -80,6 +81,13 @@ how to build a complete circuit in code.
   as grid positions. `AutoLayout` draws it. The `.pedal` format stays the one for saved designs.
 - **Arranging never changes the circuit**: the deck is the same before and after, and tests check
   it. The layout's random numbers are seeded, so the same circuit always gives the same drawing.
+- **The user's own AI app does the thinking.** The app holds no AI keys and calls no AI service. The
+  helper (`PedalCircuit.Mcp`) gives that AI three tools: `list_parts`, `test_circuit` and `show_circuit`.
+- **The helper reaches the app over a named pipe** (`AppLink`) that only the same Windows user can open.
+  No request may open or save a file. A circuit from the AI becomes an untitled design, so Save can't
+  write over the user's file, and Undo goes back to the old design and its file (`UndoHistory.Document`).
+- **`CircuitTester` is how the AI "hears" a circuit**: gain, distortion, frequency response and DC
+  voltages, as plain text. Its measuring tones are multiples of 4 Hz so each fits its window exactly.
 - **Blocks hold their own copy of their parts.** A design that uses a block opens anywhere, and
   a knob turned on one copy doesn't affect the others.
 - **An op-amp part is one amplifier**, not a whole dual chip, with its own V+ and V- pins.
@@ -111,6 +119,7 @@ came from. Don't add more like that.
 - `Core/Circuits/PartCatalog.cs`: the palette entry
 - `Core/DesignFile.cs`: `KindOf`, `Create` and, if it has a value, `ValueOf`
 - `Core/Circuits/CircuitDescription.cs`: `Kinds`, and whether it needs a value or a part number
+- `Mcp/PedalTools.cs`: what `About` tells the AI about it, and the pedals `Instructions` says can't be built
 - `Core/Circuits/AutoLayout.cs`: its body and label in `GridBox`, and which ways it may be turned
 - `Core/Circuits/ModelLibrary.cs`: a `ModelKind`, if it has part numbers
 - `App/ViewModels/PartSymbols.cs`: the symbol, hit area and label position
@@ -126,6 +135,12 @@ came from. Don't add more like that.
   returns 0 even when it fails, so the engine reads the log.
 - **`ngspice.dll` needs `sndfile.dll` and `samplerate.dll`**, which its shared-library download
   doesn't include. They came from the full Windows build.
+- **The helper's standard output belongs to MCP.** Anything else written there, even one
+  `Console.WriteLine`, breaks the connection to the AI app.
+- **The helper opens the app through Explorer**, not directly. A program Claude Desktop starts can be
+  closed along with it, and unsaved work would go too.
+- **Claude Desktop runs its own copy of the helper**, from when the `.mcpb` was installed. After changing
+  the helper or Core, build and install the `.mcpb` again, or the old code keeps running.
 - **Nodify 7**: `ConnectionCompletedCommand` passes a `ValueTuple`, although its docs say
   `Tuple`. Its default item template also makes a part's whole box clickable, so the app
   replaces it.
@@ -190,7 +205,13 @@ Say plainly if a requested step is out of order.
 The original eight-step build plan is finished, and so are reusable blocks, the chord picker and
 the SPICE model importer.
 
-The long-term goal is an AI interface: users connect the AI of their choice and ask for a pedal
-in words, such as "Build me an echo pedal with delay control". **How to build it hasn't been
-decided.** Agree on the design with Cecil before starting. One known limit: the part library has
-nothing that models a delay chip, which an echo pedal needs.
+The current goal is an AI interface: users ask the AI app they already have for a pedal in words. The
+agreed steps, each on its own branch:
+
+1. Circuit descriptions and automatic layout. Done.
+2. The helper, with tools to list parts, test a circuit and show it. Claude Desktop comes first.
+3. Reading the canvas, so follow-up requests build on the user's own edits, and setup for other AI apps.
+4. A Delay part, so "Build me an echo pedal with delay control" works.
+
+The main risk is how good the AI's circuits sound. If they are poor, add tested building blocks for it
+to combine before going further.

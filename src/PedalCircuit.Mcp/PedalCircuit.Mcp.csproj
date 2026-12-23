@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The helper that a user's AI app (such as Claude Desktop) starts. It speaks MCP on its standard
+    input and output, so nothing else may ever write to the console.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PedalCircuit.Core\PedalCircuit.Core.csproj" />
+    <ProjectReference Include="..\PedalCircuit.Spice\PedalCircuit.Spice.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.5.0" />
+  </ItemGroup>
+
+  <!--
+    Each build also packs the helper as PedalCircuitBuilder.mcpb in the output folder: a zip of
+    manifest.json and the program, which Claude Desktop installs with a double-click.
+  -->
+  <ItemGroup>
+    <None Include="manifest.json" />
+  </ItemGroup>
+
+  <Target Name="PackForClaudeDesktop" AfterTargets="Build" Condition="'$(OS)' == 'Windows_NT' or '$(RuntimeIdentifier)' == 'win-x64'"
+          Inputs="$(TargetPath);manifest.json;@(ReferenceCopyLocalPaths)" Outputs="$(OutDir)PedalCircuitBuilder.mcpb">
+    <PropertyGroup>
+      <BundleFolder>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)mcpb\</BundleFolder>
+    </PropertyGroup>
+    <ItemGroup>
+      <BundleFile Include="$(OutDir)**\*" Exclude="$(OutDir)*.mcpb;$(OutDir)**\*.pdb" />
+    </ItemGroup>
+    <RemoveDir Directories="$(BundleFolder)" />
+    <Copy SourceFiles="manifest.json" DestinationFolder="$(BundleFolder)" />
+    <Copy SourceFiles="@(BundleFile)" DestinationFolder="$(BundleFolder)server\%(RecursiveDir)" />
+    <ZipDirectory SourceDirectory="$(BundleFolder)" DestinationFile="$(OutDir)PedalCircuitBuilder.mcpb" Overwrite="true" />
+    <Message Importance="high" Text="PedalCircuit.Mcp -> $([System.IO.Path]::GetFullPath('$(OutDir)PedalCircuitBuilder.mcpb'))" />
+  </Target>
+
+</Project>

@@ -107,7 +107,7 @@ public abstract class Semiconductor(string refDes, string partNumber) : Componen
     /// <summary>Part number such as 1N4148 or 2N3904.</summary>
     public string PartNumber { get; set; } = partNumber;
 
-    protected abstract ModelKind Kind { get; }
+    public abstract ModelKind Kind { get; }
 
     public override string? ModelPartNumber => PartNumber;
 
@@ -145,7 +145,7 @@ public sealed class Diode : Semiconductor
     public Pin Cathode { get; }
 
     public override string SpicePrefix => "D";
-    protected override ModelKind Kind => ModelKind.Diode;
+    public override ModelKind Kind => ModelKind.Diode;
 
     public override IEnumerable<string> ToSpiceLines(Func<Pin, string> netOf) =>
         [$"{SpiceName} {netOf(Anode)} {netOf(Cathode)} {ModelName}"];
@@ -178,12 +178,12 @@ public abstract class Bjt : Semiconductor
 
 public sealed class NpnTransistor(string refDes, string partNumber = "2N3904") : Bjt(refDes, partNumber)
 {
-    protected override ModelKind Kind => ModelKind.Npn;
+    public override ModelKind Kind => ModelKind.Npn;
 }
 
 public sealed class PnpTransistor(string refDes, string partNumber = "2N3906") : Bjt(refDes, partNumber)
 {
-    protected override ModelKind Kind => ModelKind.Pnp;
+    public override ModelKind Kind => ModelKind.Pnp;
 }
 
 /// <summary>A JFET. Pins sit where a BJT's do: drain top right, gate left, source bottom right.</summary>
@@ -213,13 +213,13 @@ public abstract class JfetBase : Semiconductor
 /// <summary>An N-channel JFET, such as the J201.</summary>
 public sealed class Jfet(string refDes, string partNumber = "J201") : JfetBase(refDes, partNumber)
 {
-    protected override ModelKind Kind => ModelKind.Njf;
+    public override ModelKind Kind => ModelKind.Njf;
 }
 
 /// <summary>A P-channel JFET, such as the 2N5460: the source sits at the positive end.</summary>
 public sealed class PJfet(string refDes, string partNumber = "2N5460") : JfetBase(refDes, partNumber)
 {
-    protected override ModelKind Kind => ModelKind.Pjf;
+    public override ModelKind Kind => ModelKind.Pjf;
 }
 
 /// <summary>
@@ -245,7 +245,7 @@ public sealed class OpAmp : Semiconductor
     public Pin SupplyMinus { get; }
 
     public override string SpicePrefix => "X";
-    protected override ModelKind Kind => ModelKind.OpAmp;
+    public override ModelKind Kind => ModelKind.OpAmp;
 
     // Subcircuit pin order: in+, in-, V+, V-, out.
     public override IEnumerable<string> ToSpiceLines(Func<Pin, string> netOf) =>
