@@ -20,7 +20,7 @@ public sealed class PedalTools(Lazy<ISimulator> simulator, AppClient app)
         To build a pedal:
         1. Call list_parts once, to see the kinds of part, their pins and the part numbers.
         2. Write the circuit and call test_circuit. Fix what it reports and test again until the circuit simulates and the measurements fit the request. Test a knob's ends with "turns".
-        3. Call show_circuit to put it on the canvas. Then tell the user in a few plain sentences what you built and what each knob does. You can't hear it, so ask how it sounds.
+        3. Call show_circuit to put it on the canvas. Then tell the user in a few plain sentences what you built and what each knob does. You can't hear it, so ask how it sounds. The app plays every sound at the same peak level by default, so before you ask the user to listen for a change in volume, tell them to untick "Match loudness" next to the playback buttons.
 
         A complete pedal has a 9 V battery, a capacitor in series with the input, a capacitor in series with the output, and a volume pot. Name each pot after what it does, such as DRIVE, TONE or VOLUME, and wire it so that turning it up (towards 1) gives more. A single-supply op-amp needs a half-supply reference (two equal resistors and a capacitor to ground), with its + input biased to it through a large resistor.
 

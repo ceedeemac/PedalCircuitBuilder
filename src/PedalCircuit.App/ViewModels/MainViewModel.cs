@@ -637,11 +637,11 @@ public partial class MainViewModel : ObservableObject
             RecheckStale();   // the circuit may have been edited while it ran
             Editor.IsBiasStale = IsOutputStale;
             Status = $"Done: {_last.Time.Length:N0} samples in {sw.Elapsed.TotalSeconds:F1} s." +
-                     (PlayAfterRun ? " Playing the output." : " Press Play Output.") + biasWarning;
+                     (PlayAfterRun ? " Playing the output." + LevelNote("The output", _last.Output) : " Press Play Output.") + biasWarning;
             PlayOutputCommand.NotifyCanExecuteChanged();
             SaveWavCommand.NotifyCanExecuteChanged();
             KeepAsACommand.NotifyCanExecuteChanged();
-            if (PlayAfterRun) audio.Play(_last.Output, DeckWriter.SampleRate);
+            if (PlayAfterRun) audio.Play(_last.Output, DeckWriter.SampleRate, MatchLoudness);
         }
         catch (Exception ex)
         {
@@ -709,16 +709,36 @@ public partial class MainViewModel : ObservableObject
 
     // ===================== Listening =====================
 
+    /// <summary>
+    /// On, every sound plays and saves at the same peak level. Off, they share one fixed scale, so a
+    /// volume knob can be heard. See <see cref="PlaybackLevel"/>.
+    /// </summary>
+    [ObservableProperty] bool _matchLoudness = true;
+
+    partial void OnMatchLoudnessChanged(bool value) => Status = value
+        ? "Match loudness is on: every sound plays at the same peak level."
+        : "Match loudness is off: you'll hear real volume differences the next time you press play.";
+
+    void Play(string name, double[] samples)
+    {
+        audio.Play(samples, DeckWriter.SampleRate, MatchLoudness);
+        if (!MatchLoudness) Status = $"Playing.{LevelNote(name, samples)}";
+    }
+
+    /// <summary>The sound's level, to follow another sentence. Empty when loudness is matched.</summary>
+    string LevelNote(string name, double[] samples) =>
+        MatchLoudness ? "" : " " + PlaybackLevel.Describe(name, samples);
+
     /// <summary>Plays the note as typed, computed in C#, so it works before any run.</summary>
     [RelayCommand(CanExecute = nameof(CanPlayInput))]
     void PlayInput()
     {
-        if (FreqDefs.Signal is { } signal) audio.Play(SignalSynth.Render(signal), DeckWriter.SampleRate);
+        if (FreqDefs.Signal is { } signal) Play("The input", SignalSynth.Render(signal));
     }
     bool CanPlayInput() => FreqDefs.IsValid;
 
     [RelayCommand(CanExecute = nameof(HasResult))]
-    void PlayOutput() => audio.Play(_last!.Output, DeckWriter.SampleRate);
+    void PlayOutput() => Play("The output", _last!.Output);
 
     [RelayCommand]
     void Stop() => audio.Stop();
@@ -729,8 +749,8 @@ public partial class MainViewModel : ObservableObject
         var dlg = new SaveFileDialog { Filter = "WAV file (*.wav)|*.wav", FileName = "output.wav" };
         if (dlg.ShowDialog() == true)
         {
-            AudioPlayer.SaveWav(dlg.FileName, _last!.Output, DeckWriter.SampleRate);
-            Status = "Saved " + dlg.FileName;
+            AudioPlayer.SaveWav(dlg.FileName, _last!.Output, DeckWriter.SampleRate, MatchLoudness);
+            Status = $"Saved {dlg.FileName}.{LevelNote("The output", _last.Output)}";
         }
     }
     bool HasResult() => _last is not null;
@@ -756,7 +776,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(HasA))]
-    void PlayA() => audio.Play(_a!.Output, DeckWriter.SampleRate);
+    void PlayA() => Play("A", _a!.Output);
 
     [RelayCommand(CanExecute = nameof(HasA))]
     void ClearA()
