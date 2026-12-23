@@ -76,6 +76,10 @@ how to build a complete circuit in code.
 - **`.pedal` files are readable JSON** (`DesignFile`). Undo snapshots use the same text, so
   anything saved is also undoable, and anything not saved is lost on undo. Raise
   `FormatVersion` only for a change that older versions can't read.
+- **An AI describes a circuit as named parts and lists of joined pins** (`CircuitDescription`), never
+  as grid positions. `AutoLayout` draws it. The `.pedal` format stays the one for saved designs.
+- **Arranging never changes the circuit**: the deck is the same before and after, and tests check
+  it. The layout's random numbers are seeded, so the same circuit always gives the same drawing.
 - **Blocks hold their own copy of their parts.** A design that uses a block opens anywhere, and
   a knob turned on one copy doesn't affect the others.
 - **An op-amp part is one amplifier**, not a whole dual chip, with its own V+ and V- pins.
@@ -106,6 +110,8 @@ came from. Don't add more like that.
 - `Core/Circuits/Parts.cs`: the class, its pins, SPICE lines and DC paths
 - `Core/Circuits/PartCatalog.cs`: the palette entry
 - `Core/DesignFile.cs`: `KindOf`, `Create` and, if it has a value, `ValueOf`
+- `Core/Circuits/CircuitDescription.cs`: `Kinds`, and whether it needs a value or a part number
+- `Core/Circuits/AutoLayout.cs`: its body and label in `GridBox`, and which ways it may be turned
 - `Core/Circuits/ModelLibrary.cs`: a `ModelKind`, if it has part numbers
 - `App/ViewModels/PartSymbols.cs`: the symbol, hit area and label position
 - `App/ViewModels/CanvasViewModels.cs`: its display name and part number list

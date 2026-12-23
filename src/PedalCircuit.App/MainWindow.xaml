@@ -71,6 +71,7 @@
             <Separator Margin="6,0" />
             <Button Content="Undo" Command="{Binding UndoCommand}" ToolTip="Undo the last change (Ctrl+Z)" />
             <Button Content="Redo" Command="{Binding RedoCommand}" ToolTip="Redo (Ctrl+Y)" />
+            <Button Content="Arrange" Command="{Binding ArrangeCommand}" ToolTip="Redraw the circuit tidily, from input to output. The circuit itself doesn't change, and Undo puts the old drawing back." />
             <Separator Margin="6,0" />
             <ComboBox Width="180" ItemsSource="{Binding Demos}" SelectedItem="{Binding SelectedDemo}" VerticalAlignment="Center"
                       ToolTip="A demo circuit to load" />
@@ -585,23 +586,23 @@
                 <DataTemplate DataType="{x:Type vm:WireViewModel}">
                     <!-- Zero-size canvas at the canvas origin: everything inside is drawn in canvas coordinates. -->
                     <Canvas>
-                        <!-- No bends: Nodify draws the wire. Its split gesture (double-click) adds a bend. -->
+                        <!-- No bends and not in line: Nodify draws the wire. Its split gesture (double-click) adds a bend. -->
                         <nodify:StepConnection Source="{Binding Source.Anchor}" Target="{Binding Target.Anchor}"
                                                SourcePosition="{Binding Source.Side}" TargetPosition="{Binding Target.Side}"
                                                SourceOffset="0,0" TargetOffset="0,0" SourceOffsetMode="None" TargetOffsetMode="None"
                                                ArrowEnds="None" Spacing="0"
                                                Stroke="{StaticResource WireBrush}" StrokeThickness="2"
                                                SplitCommand="{Binding AddBendCommand}"
-                                               Visibility="{Binding HasNoBends, Converter={StaticResource BoolToVis}}"
+                                               Visibility="{Binding IsStep, Converter={StaticResource BoolToVis}}"
                                                ToolTip="Alt+click to delete this wire. Double-click to add a bend." />
-                        <!-- With bends: drawn through them. A wide transparent stroke makes it easy to hit. -->
+                        <!-- Straight, or with bends: drawn through them. A wide transparent stroke makes it easy to hit. -->
                         <Path Data="{Binding Route}" Stroke="Transparent" StrokeThickness="9"
-                              Visibility="{Binding HasBends, Converter={StaticResource BoolToVis}}"
+                              Visibility="{Binding IsDrawnHere, Converter={StaticResource BoolToVis}}"
                               MouseLeftButtonDown="BentWire_MouseLeftButtonDown"
                               ToolTip="Alt+click to delete this wire. Double-click to add a bend." />
                         <Path Data="{Binding Route}" Stroke="{StaticResource WireBrush}" StrokeThickness="2"
                               StrokeLineJoin="Miter" IsHitTestVisible="False"
-                              Visibility="{Binding HasBends, Converter={StaticResource BoolToVis}}" />
+                              Visibility="{Binding IsDrawnHere, Converter={StaticResource BoolToVis}}" />
                         <ItemsControl ItemsSource="{Binding Bends}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>

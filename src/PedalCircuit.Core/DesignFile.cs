@@ -124,7 +124,7 @@ public static class DesignFile
 
     // ----- Kinds of part, by the name the file uses -----
 
-    static string KindOf(Component c) => c switch
+    internal static string KindOf(Component c) => c switch
     {
         Resistor => "Resistor",
         Capacitor => "Capacitor",
@@ -141,6 +141,10 @@ public static class DesignFile
         Block => "Block",
         _ => throw new NotSupportedException($"Can't save a {c.GetType().Name}."),
     };
+
+    /// <summary>A new part by the name a file uses for its kind. Settings left null get the kind's defaults.</summary>
+    internal static Component NewPart(string kind, string name, double? value, string? partNumber, double? wiper) =>
+        Create(new PartDto { Kind = kind, Name = name, Value = value, PartNumber = partNumber, Wiper = wiper }, 0);
 
     static Component Create(PartDto p, int index)
     {
@@ -166,7 +170,7 @@ public static class DesignFile
         };
     }
 
-    static double? ValueOf(Component c) => c switch
+    internal static double? ValueOf(Component c) => c switch
     {
         TwoTerminal t => t.Value,
         Potentiometer p => p.Value,

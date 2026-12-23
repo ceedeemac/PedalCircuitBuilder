@@ -589,10 +589,14 @@ public partial class WireViewModel : ObservableObject
     public bool HasBends => Bends.Count > 0;
     public bool HasNoBends => Bends.Count == 0;
 
+    /// <summary>True when Nodify draws the wire: it has no bends and isn't a plain straight line.</summary>
+    public bool IsStep => HasNoBends && !WireRoute.IsStraight(Model);
+    public bool IsDrawnHere => !IsStep;
+
     void OnEndChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(ConnectorViewModel.Anchor) or nameof(ConnectorViewModel.Side))
-            OnPropertyChanged(nameof(Route));
+            RefreshRoute();   // a wire can become, or stop being, a straight line
     }
 
     /// <summary>Stops following the pins, once the wire is off the canvas.</summary>
@@ -609,42 +613,25 @@ public partial class WireViewModel : ObservableObject
         for (int i = 0; i < Model.Bends.Count; i++) Bends.Add(new BendViewModel(this, i));
         OnPropertyChanged(nameof(HasBends));
         OnPropertyChanged(nameof(HasNoBends));
+        RefreshRoute();
+    }
+
+    internal void RefreshRoute()
+    {
+        OnPropertyChanged(nameof(IsStep));
+        OnPropertyChanged(nameof(IsDrawnHere));
         OnPropertyChanged(nameof(Route));
     }
 
-    internal void RefreshRoute() => OnPropertyChanged(nameof(Route));
-
-    static bool IsHorizontal(string side) => side is "Left" or "Right";
-
     /// <summary>The corner points the wire passes through, in canvas coordinates: pin, corners and bends, pin.</summary>
-    public IReadOnlyList<Point> RoutePoints()
-    {
-        var stops = new List<Point> { Source.Anchor };
-        stops.AddRange(Model.Bends.Select(BendViewModel.LocationOf));
-        stops.Add(Target.Anchor);
+    public IReadOnlyList<Point> RoutePoints() => WireRoute.Points(Model).Select(BendViewModel.LocationOf).ToList();
 
-        var points = new List<Point> { stops[0] };
-        for (int i = 0; i < stops.Count - 1; i++)
-        {
-            var a = stops[i];
-            var b = stops[i + 1];
-            // Leave the source pin the way it faces and arrive at the target pin the way it faces.
-            // Between bends, go across first.
-            bool acrossFirst = i == 0 ? IsHorizontal(Source.Side)
-                : i == stops.Count - 2 ? !IsHorizontal(Target.Side)
-                : true;
-            points.Add(acrossFirst ? new Point(b.X, a.Y) : new Point(a.X, b.Y));
-            points.Add(b);
-        }
-        return points;
-    }
-
-    /// <summary>The wire's path through its bends. Only drawn when it has bends.</summary>
+    /// <summary>The wire's path through its bends. Empty when Nodify draws the wire.</summary>
     public Geometry Route
     {
         get
         {
-            if (Model.Bends.Count == 0) return Geometry.Empty;
+            if (IsStep) return Geometry.Empty;
             var pts = RoutePoints();
             var geo = new StreamGeometry();
             using (var ctx = geo.Open())

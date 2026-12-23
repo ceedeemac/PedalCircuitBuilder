@@ -16,7 +16,17 @@ public partial class MainWindow : Window
     Button? _pressedButton;
     bool _dragged;
 
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, e) =>
+        {
+            // Fit once the new parts have been measured, or the canvas would fit to the old ones.
+            if (e.NewValue is MainViewModel vm)
+                vm.DrawingReplaced += (_, _) => Dispatcher.BeginInvoke(
+                    () => CanvasEditor.FitToScreen(), System.Windows.Threading.DispatcherPriority.Loaded);
+        };
+    }
 
     EditorViewModel Editor => ((MainViewModel)DataContext).Editor;
 
