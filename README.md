@@ -36,6 +36,7 @@ RC low-pass filter.
 | Delete a wire | Alt+click it |
 | Bend a wire | Double-click it, then drag the bend. Double-click the bend to remove it |
 | Move a part's label | Drag it. Double-click it to put it back |
+| Tidy up the drawing | Press **Arrange**. The circuit stays the same, and Undo brings the old drawing back |
 | Undo, redo | Ctrl+Z, Ctrl+Y |
 | New, open, save | Ctrl+N, Ctrl+O, Ctrl+S |
 

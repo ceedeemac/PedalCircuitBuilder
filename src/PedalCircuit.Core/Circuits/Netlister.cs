@@ -283,7 +283,7 @@ public static class Netlister
         }
     }
 
-    sealed class UnionFind<T> where T : notnull
+    internal sealed class UnionFind<T> where T : notnull
     {
         readonly Dictionary<T, T> _parent;
 

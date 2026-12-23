@@ -42,6 +42,7 @@ public partial class MainViewModel : ObservableObject
         Editor.Parts.CollectionChanged += (_, _) =>
         {
             RunCommand.NotifyCanExecuteChanged();
+            ArrangeCommand.NotifyCanExecuteChanged();
             SaveFileCommand.NotifyCanExecuteChanged();
             SaveAsCommand.NotifyCanExecuteChanged();
         };
@@ -402,6 +403,37 @@ public partial class MainViewModel : ObservableObject
         RedoCommand.NotifyCanExecuteChanged();
     }
 
+    /// <summary>
+    /// Raised when the whole drawing has moved, so the window can bring it into view.
+    /// </summary>
+    public event EventHandler? DrawingReplaced;
+
+    /// <summary>
+    /// Redraws the circuit tidily: parts placed from input to output, wires rerouted. The circuit
+    /// itself doesn't change, so the last run still counts. One Undo puts the old drawing back.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanArrange))]
+    void Arrange()
+    {
+        FlushSnapshot();
+        System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+        try { ShowRedrawn(AutoLayout.Arrange(Editor.Circuit)); }
+        finally { System.Windows.Input.Mouse.OverrideCursor = null; }
+        RecordSnapshot();
+        DrawingReplaced?.Invoke(this, EventArgs.Empty);
+        Status = "Arranged the drawing. The circuit is the same. Undo puts the old drawing back.";
+    }
+    bool CanArrange() => Editor.Parts.Count > 0;
+
+    void ShowRedrawn(Circuit circuit)
+    {
+        _restoring = true;
+        try { Editor.Load(circuit); }
+        finally { _restoring = false; }
+        UpdateDirty();
+        RestoreBias();
+    }
+
     /// <summary>Puts a snapshot back on screen, keeping the selection and the view.</summary>
     void Restore(string state)
     {
@@ -420,7 +452,12 @@ public partial class MainViewModel : ObservableObject
         RefreshUndoCommands();
         RecheckStale();
         ScheduleAutoRun();   // with Auto-run on, hear the undone change too
-        // Undo rebuilt the canvas. If it is back to what the last run simulated, put the voltages back on it.
+        RestoreBias();
+    }
+
+    /// <summary>After the canvas was rebuilt: if it is what the last run simulated, puts the voltages back on it.</summary>
+    void RestoreBias()
+    {
         if (_last is not null && !IsOutputStale && _last.DcVoltages.Count > 0)
         {
             var netlist = Netlister.Build(Editor.Circuit);
