@@ -1,0 +1,24 @@
+{
+  "manifest_version": "0.3",
+  "name": "pedal-circuit-builder",
+  "display_name": "Pedal Circuit Builder",
+  "version": "0.1.0",
+  "description": "Ask for a guitar pedal in words. Your AI designs the circuit, simulates it, and puts it on the Pedal Circuit Builder's canvas.",
+  "long_description": "Adds three tools: one lists the parts, one simulates a circuit and measures it, and one shows a circuit on the canvas. Everything runs on this computer. The Pedal Circuit Builder must have been started once, so the helper knows where it is.",
+  "author": { "name": "ceedeemac" },
+  "repository": { "type": "git", "url": "https://github.com/ceedeemac/PedalCircuitBuilder.git" },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/PedalCircuit.Mcp.exe",
+    "mcp_config": {
+      "command": "${__dirname}/server/PedalCircuit.Mcp.exe",
+      "args": []
+    }
+  },
+  "tools": [
+    { "name": "list_parts", "description": "Lists the parts and part numbers a circuit can use" },
+    { "name": "test_circuit", "description": "Simulates a circuit and measures it" },
+    { "name": "show_circuit", "description": "Puts a circuit on the Pedal Circuit Builder's canvas" }
+  ],
+  "compatibility": { "platforms": ["win32"] }
+}

@@ -68,6 +68,14 @@ public static class CircuitDescription
     static readonly HashSet<string> NeedValue = ["Resistor", "Capacitor", "Inductor", "Potentiometer"];
     static readonly HashSet<string> NeedPartNumber = ["Diode", "Npn", "Pnp", "Jfet", "PJfet", "OpAmp"];
 
+    /// <summary>The names of a kind's pins, as "nets" uses them.</summary>
+    public static IReadOnlyList<string> PinsOf(string kind) =>
+        [.. DesignFile.NewPart(kind, "X", null, null, null).Pins.Select(p => p.Name)];
+
+    /// <summary>Which part numbers a kind takes, or null if it takes none.</summary>
+    public static ModelKind? ModelKindOf(string kind) =>
+        (DesignFile.NewPart(kind, "X", null, null, null) as Semiconductor)?.Kind;
+
     // ----- Reading -----
 
     public static DescriptionResult Parse(string json)
