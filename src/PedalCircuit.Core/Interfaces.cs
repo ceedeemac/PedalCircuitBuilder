@@ -19,6 +19,7 @@ public interface ISimulator
 /// <summary>Plays a waveform through the speakers. The app never touches NAudio directly.</summary>
 public interface IAudioOutput
 {
-    void Play(double[] samples, int sampleRate);
+    /// <summary>Plays volts. <paramref name="matchLoudness"/> is explained at <see cref="PlaybackLevel"/>.</summary>
+    void Play(double[] samples, int sampleRate, bool matchLoudness);
     void Stop();
 }

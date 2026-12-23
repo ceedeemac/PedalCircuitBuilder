@@ -85,6 +85,8 @@
             <Button Content="Play Input" Command="{Binding PlayInputCommand}" />
             <Button Content="Play Output" Command="{Binding PlayOutputCommand}" />
             <Button Content="Stop" Command="{Binding StopCommand}" />
+            <CheckBox Content="Match loudness" IsChecked="{Binding MatchLoudness}" Margin="0,0,6,0"
+                      ToolTip="On: every sound plays at the same peak level. Off: you hear real volume differences, for playback and Save WAV. If you turn your speakers up while it's off, turn them down before you switch it on again." />
             <Button Content="Save WAV..." Command="{Binding SaveWavCommand}" />
             <Separator Margin="6,0" />
             <CheckBox Content="Show DC bias" IsChecked="{Binding Editor.ShowBias}"

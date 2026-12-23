@@ -95,6 +95,10 @@ how to build a complete circuit in code.
   compares it with ngspice.
 - **Playback and WAV export fade in over 5 ms and out over 10 ms** (`PlaybackFade`) to remove
   clicks. The plots show the waveform without the fades.
+- **Match loudness is on at every start.** Off, input, output and A share one fixed scale
+  (`PlaybackLevel`): 2 V peak plays at 0.9 of full scale. A louder sound is turned down as a whole,
+  never clipped, because clipping would add distortion the circuit didn't make. The status bar says
+  so. Save WAV follows the checkbox. The helper's instructions mention it, so keep them in step.
 - **The strum in the chord picker is 10 ms per string**, low to high.
 - The bias check covers NPN and PNP transistors only, not JFETs or op-amps.
 

@@ -101,6 +101,7 @@ public class McpHelperTests
     {
         await using var client = await Start();
         Assert.Contains("list_parts", client.ServerInstructions);
+        Assert.Contains("Match loudness", client.ServerInstructions);
 
         var tools = await client.ListToolsAsync();
         Assert.Equal(["list_parts", "show_circuit", "test_circuit"], tools.Select(t => t.Name).Order());

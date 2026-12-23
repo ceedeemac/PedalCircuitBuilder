@@ -65,9 +65,12 @@ decay, phase and delay, and a note length of up to 10 seconds. Fill it in by han
 - **Spectrum** shows both from 20 Hz to 20 kHz, so you can see the harmonics a circuit adds.
 - **Keep as A** holds on to a result, drawn in green, to compare with the next one.
 - **Auto-run** simulates shortly after each change, and **Play after run** plays each result.
+- **Match loudness** plays every sound at the same peak level, so quiet circuits are easy to hear.
+  Untick it to hear real volume differences, such as a boost or a volume knob. Turn your speakers
+  back down before you tick it again.
 - **Show DC bias** puts each node's DC voltage on the canvas.
 - **Bias check** flags an NPN or PNP transistor that is cut off or saturated, and suggests a fix.
-- **Save WAV** exports the output.
+- **Save WAV** exports the output, at the level you hear.
 
 ## Parts
 

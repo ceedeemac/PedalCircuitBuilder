@@ -8,10 +8,10 @@ public sealed class AudioPlayer : IAudioOutput, IDisposable
 {
     WasapiPlayer? _out;
 
-    public void Play(double[] samples, int sampleRate)
+    public void Play(double[] samples, int sampleRate, bool matchLoudness)
     {
         Stop();
-        var provider = new BufferSampleProvider(ForSpeakers(samples, sampleRate), sampleRate);
+        var provider = new BufferSampleProvider(ForSpeakers(samples, sampleRate, matchLoudness), sampleRate);
         _out = new WasapiPlayerBuilder().Build();   // default speakers, shared mode
         _out.Init(provider.ToWaveProvider());
         _out.Play();
@@ -26,35 +26,20 @@ public sealed class AudioPlayer : IAudioOutput, IDisposable
 
     public void Dispose() => Stop();
 
-    /// <summary>Saves a waveform as a 32-bit float mono WAV.</summary>
-    public static void SaveWav(string path, double[] samples, int sampleRate)
+    /// <summary>Saves a waveform as a 32-bit float mono WAV, at the level <see cref="Play"/> plays it.</summary>
+    public static void SaveWav(string path, double[] samples, int sampleRate, bool matchLoudness)
     {
         using var writer = new WaveFileWriter(path, WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, 1));
-        var buf = ForSpeakers(samples, sampleRate);
+        var buf = ForSpeakers(samples, sampleRate, matchLoudness);
         writer.WriteSamples(buf, 0, buf.Length);
     }
 
-    /// <summary>Normalized, with short fades at both ends so playback doesn't click.</summary>
-    public static float[] ForSpeakers(double[] samples, int sampleRate)
+    /// <summary>Scaled for the speakers, with short fades at both ends so playback doesn't click.</summary>
+    public static float[] ForSpeakers(double[] samples, int sampleRate, bool matchLoudness)
     {
-        var buf = Normalize(samples);
+        var buf = PlaybackLevel.ToSpeakers(samples, matchLoudness);
         PlaybackFade.Apply(buf, sampleRate);
         return buf;
-    }
-
-    /// <summary>
-    /// Volts to the -1..+1 range. Removes DC offset and scales the peak to 0.9 so a
-    /// quiet circuit is still audible and a loud one does not clip.
-    /// </summary>
-    public static float[] Normalize(double[] samples)
-    {
-        if (samples.Length == 0) return [];
-        double mean = samples.Average();
-        double peak = samples.Max(s => Math.Abs(s - mean));
-        double gain = peak > 1e-12 ? 0.9 / peak : 0;
-        var result = new float[samples.Length];
-        for (int i = 0; i < samples.Length; i++) result[i] = (float)((samples[i] - mean) * gain);
-        return result;
     }
 
     sealed class BufferSampleProvider(float[] data, int sampleRate) : ISampleProvider
