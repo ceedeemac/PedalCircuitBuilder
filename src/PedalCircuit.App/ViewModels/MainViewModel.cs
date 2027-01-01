@@ -531,6 +531,15 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] string _status = "Drag parts from the palette, wire their pins, right-click pins to mark IN and OUT, then press Run.";
     [ObservableProperty] int _bottomTab = DeckTab;
 
+    /// <summary>False while the box with the deck, log and bias check is minimized to its button.</summary>
+    [ObservableProperty] bool _isResultsBoxOpen = true;
+
+    /// <summary>True when the last run failed or has a bias warning. Turns the minimized box's button red.</summary>
+    [ObservableProperty] bool _resultsNeedAttention;
+
+    [RelayCommand]
+    void ToggleResultsBox() => IsResultsBoxOpen = !IsResultsBoxOpen;
+
     /// <summary>What the plot draws as the input: the dry note as typed, or the last run's input.</summary>
     [ObservableProperty] double[]? _inputWave;
 
@@ -620,6 +629,7 @@ public partial class MainViewModel : ObservableObject
         if (FreqDefs.Signal is not { } signal) return;
         IsRunning = true;
         Editor.ClearProblems();
+        ResultsNeedAttention = false;
         DeckText = "";   // so a deck from an earlier run is never shown next to this run's problems
         Status = $"Simulating {signal.NoteLengthSec:0.##} s of the circuit on the canvas...";
         try
@@ -635,6 +645,7 @@ public partial class MainViewModel : ObservableObject
             OutputWave = _last.Output;
             var biasWarning = ShowBias(netlist, _last);
             BottomTab = biasWarning.Length > 0 ? BiasTab : DeckTab;
+            ResultsNeedAttention = biasWarning.Length > 0;
             RecheckStale();   // the circuit may have been edited while it ran
             Editor.IsBiasStale = IsOutputStale;
             Status = $"Done: {_last.Time.Length:N0} samples in {sw.Elapsed.TotalSeconds:F1} s." +
@@ -654,6 +665,7 @@ public partial class MainViewModel : ObservableObject
                 _ => ex.ToString(),
             };
             BottomTab = LogTab;
+            ResultsNeedAttention = true;
             Status = ex is NetlistException
                 ? "The circuit has problems. The log says what is wrong, and the parts involved are red."
                 : "Simulation failed: " + ex.Message;
