@@ -71,6 +71,8 @@ decay, phase and delay, and a note length of up to 10 seconds. Fill it in by han
   it replays the last output right away.
 - **Show DC bias** puts each node's DC voltage on the canvas.
 - **Bias check** flags an NPN or PNP transistor that is cut off or saturated, and suggests a fix.
+- The box with the SPICE deck, log and bias check has a **Minimize** button, which gives the plot more
+  room. While it's minimized, its button turns red if a run finds a problem. Click it to read about it.
 - **Save WAV** exports the output, at the level you hear.
 
 ## Parts
