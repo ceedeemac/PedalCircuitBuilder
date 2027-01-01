@@ -61,6 +61,7 @@ Rules:
    48 kHz grid.
 4. `NgSpiceEngine.RunAsync` returns a `SimResult`: time, input, output, the log, and each
    net's DC voltage from an `op` run after the transient.
+   Decks with a Delay also use `DelayRunner`, which works out each delay's output step by step.
 5. The app plots, plays, and analyzes that result (`SpectrumAnalyzer`, `BiasCheck`).
 
 The simulation finishes before anything plays. There is no real-time audio.
@@ -100,6 +101,9 @@ how to build a complete circuit in code.
   never clipped, because clipping would add distortion the circuit didn't make. The status bar says
   so. Save WAV follows the checkbox. The helper's instructions mention it, so keep them in step.
 - **The strum in the chord picker is 10 ms per string**, low to high.
+- **Delay and LFO are ideal parts**, not models of a chip. ngspice has no delay whose time can change
+  during a run, so a Delay is an `external` source that `DelayRunner` feeds from the input's history.
+  The deck names it in a `*delay` comment line. Its output rests at GND, so bias on IN never thumps.
 - The bias check covers NPN and PNP transistors only, not JFETs or op-amps.
 
 ## Adding parts
@@ -137,6 +141,10 @@ came from. Don't add more like that.
 - **ngspice's code models are loaded by the engine itself**, because the shipped `spinit` points
   at `C:/Spice64`. Without them, vendor models with POLY sources fail. The `codemodel` command
   returns 0 even when it fails, so the engine reads the log.
+- **ngspice sends no step data unless `SendInitData` is set as well as `SendData`.** A Delay needs it.
+- **ngspice must never see `.options INTERP`.** With it, a Delay gets interpolated values instead of
+  the real steps. One run with it also switches it on for every later run, and nothing turns it off. So the
+  engine takes the line out of the deck and puts the results on the 48 kHz grid itself.
 - **`ngspice.dll` needs `sndfile.dll` and `samplerate.dll`**, which its shared-library download
   doesn't include. They came from the full Windows build.
 - **The helper's standard output belongs to MCP.** Anything else written there, even one
@@ -215,7 +223,7 @@ agreed steps, each on its own branch:
 1. Circuit descriptions and automatic layout. Done.
 2. The helper, with tools to list parts, test a circuit and show it. Claude Desktop comes first.
 3. Reading the canvas, so follow-up requests build on the user's own edits, and setup for other AI apps.
-4. A Delay part, so "Build me an echo pedal with delay control" works.
+4. Delay and LFO parts, so "Build me an echo pedal with delay control" works, and chorus too. Done.
 
 The main risk is how good the AI's circuits sound. If they are poor, add tested building blocks for it
 to combine before going further.

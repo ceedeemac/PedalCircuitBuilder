@@ -12,6 +12,9 @@ public static class DeckWriter
 {
     public const int SampleRate = 48_000;
 
+    /// <summary>Makes ngspice report on an even grid, one point per sample.</summary>
+    public const string EvenGrid = ".options INTERP";
+
     static string F(double v) => v.ToString("G6", CultureInfo.InvariantCulture);
 
     /// <summary>
@@ -34,7 +37,7 @@ public static class DeckWriter
     /// <summary>Transient analysis sampled on a 48 kHz grid for the note length.</summary>
     public static IEnumerable<string> Analysis(Signal signal)
     {
-        yield return ".options INTERP";
+        yield return EvenGrid;
         yield return $".tran {F(1.0 / SampleRate)} {F(signal.NoteLengthSec)}";
     }
 

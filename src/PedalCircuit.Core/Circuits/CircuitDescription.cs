@@ -63,9 +63,9 @@ public static class CircuitDescription
 
     /// <summary>The kinds of part a description can use, as it spells them.</summary>
     public static IReadOnlyList<string> Kinds { get; } =
-        ["Resistor", "Capacitor", "Inductor", "Potentiometer", "Diode", "Npn", "Pnp", "Jfet", "PJfet", "OpAmp", "Battery"];
+        ["Resistor", "Capacitor", "Inductor", "Potentiometer", "Diode", "Npn", "Pnp", "Jfet", "PJfet", "OpAmp", "Delay", "Lfo", "Battery"];
 
-    static readonly HashSet<string> NeedValue = ["Resistor", "Capacitor", "Inductor", "Potentiometer"];
+    static readonly HashSet<string> NeedValue = ["Resistor", "Capacitor", "Inductor", "Potentiometer", "Delay", "Lfo"];
     static readonly HashSet<string> NeedPartNumber = ["Diode", "Npn", "Pnp", "Jfet", "PJfet", "OpAmp"];
 
     /// <summary>The names of a kind's pins, as "nets" uses them.</summary>
@@ -154,7 +154,7 @@ public static class CircuitDescription
             if (SpiceValue.TryParse(text, out var number)) value = number;
             else problems.Add($"{name}'s value '{text}' isn't a value like 4.7k, 100n or 1M.");
         }
-        else if (NeedValue.Contains(kind)) problems.Add($"{name} needs a value, such as 10k or 100n.");
+        else if (NeedValue.Contains(kind)) problems.Add($"{name} needs a value, such as {(kind == "Delay" ? "8m for 8 ms" : kind == "Lfo" ? "0.8 for 0.8 Hz" : "10k or 100n")}.");
         if (NeedPartNumber.Contains(kind) && string.IsNullOrWhiteSpace(dto.PartNumber))
             problems.Add($"{name} needs a partNumber from the part library.");
         if (problems.Count > before) return null;

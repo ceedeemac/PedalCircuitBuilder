@@ -8,6 +8,10 @@ public record SimResult(double[] Time, double[] Output, double[] Input, string L
     /// Ground (net 0) is not listed: it is 0 V by definition. Empty if the operating point failed.
     /// </summary>
     public IReadOnlyDictionary<string, double> DcVoltages { get; init; } = new Dictionary<string, double>();
+
+    /// <summary>The shortest and longest time each <see cref="Delay"/> reached during the run, in seconds, keyed by its SPICE name.</summary>
+    public IReadOnlyDictionary<string, (double Shortest, double Longest)> DelayRanges { get; init; } =
+        new Dictionary<string, (double, double)>();
 }
 
 /// <summary>Runs a SPICE deck. NgSpiceEngine is the only implementation for now.</summary>

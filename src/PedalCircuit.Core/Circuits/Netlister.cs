@@ -243,6 +243,7 @@ public static class Netlister
             var pin = real[0];
             // The input net also holds the signal source, and an output may be marked on a lone pin.
             if (members.Any(p => p == circuit.InputPin || p == circuit.OutputPin) || pin.Owner is Ground) continue;
+            if (pin.Owner.IsOptional(pin)) continue;
             // An unwired outside pin of a block is reported as the block's pin, not the part inside.
             var port = members.LastOrDefault(p => p.Owner is Block);
             problems.Add(port is not null

@@ -15,6 +15,9 @@ namespace PedalCircuit.Core;
 public sealed record ToneResult(double InputPeak, double OutputRms, double GainDb, double HighPeak, double LowPeak,
     double DistortionPercent, double SecondPercent, double ThirdPercent);
 
+/// <summary>How far a delay's time moved while its LFO went round.</summary>
+public sealed record DelaySweep(string Name, double ShortestSec, double LongestSec);
+
 /// <summary>A net's DC voltage and the pins on it.</summary>
 public sealed record NetVoltage(string Net, double Volts, IReadOnlyList<string> Pins);
 
@@ -28,6 +31,8 @@ public sealed record CircuitTestReport(
     double OutputDc)
 {
     public bool IsValid => Problems.Count == 0;
+
+    public IReadOnlyList<DelaySweep> Delays { get; init; } = [];
 
     public static CircuitTestReport Failed(IReadOnlyList<string> problems) => new(problems, [], [], [], [], 0);
 
@@ -69,6 +74,17 @@ public sealed record CircuitTestReport(
 
         sb.AppendLine().AppendLine("Gain by frequency, for very quiet playing:");
         sb.AppendLine(string.Join(", ", Response.Select(r => $"{F(r.Hz)} Hz {F(r.GainDb)} dB")));
+
+        if (Delays.Count > 0)
+        {
+            sb.AppendLine().AppendLine("Delays:");
+            foreach (var d in Delays)
+                sb.AppendLine(d.LongestSec - d.ShortestSec < 1e-6
+                    ? $"- {d.Name} stays at {F(d.LongestSec * 1000)} ms"
+                    : $"- {d.Name} sweeps between {F(d.ShortestSec * 1000)} and {F(d.LongestSec * 1000)} ms");
+            sb.AppendLine("The gains and distortion above are a snapshot from the first half second. Mixing a delay with the dry sound " +
+                          "makes peaks and dips in the frequency response, which move as the delay sweeps. Repeats that come later than that aren't measured.");
+        }
 
         sb.AppendLine().AppendLine("DC voltages:");
         foreach (var v in Voltages) sb.AppendLine($"- {F(v.Volts)} V at {string.Join(", ", v.Pins)}");
@@ -150,6 +166,18 @@ public static class CircuitTester
         double[] quietIn = quiet.Input[^Window..], quietOut = quiet.Output[^Window..];
         var response = ResponseHz.Select(hz => (hz, Db(PeakAt(quietOut, hz) / PeakAt(quietIn, hz)))).ToList();
 
+        // Long enough for the slowest LFO to go round once.
+        var delayParts = netlist.Flat.Components.OfType<Delay>().ToList();
+        IReadOnlyList<DelaySweep> delays = [];
+        if (delayParts.Count > 0)
+        {
+            double seconds = netlist.Flat.Components.OfType<Lfo>().Select(l => 1 / l.Hertz).DefaultIfEmpty(0).Max();
+            var swept = seconds <= LengthSec ? quiet
+                : await Run(new Signal([new FreqDef(ToneHz, QuietPeak, 0)], Math.Min(seconds, SignalRules.MaxNoteLengthSec)));
+            delays = delayParts.Where(d => swept.DelayRanges.ContainsKey(d.SpiceName))
+                .Select(d => new DelaySweep(d.RefDes, swept.DelayRanges[d.SpiceName].Shortest, swept.DelayRanges[d.SpiceName].Longest)).ToList();
+        }
+
         var dc = first!.DcVoltages;
         var voltages = netlist.NetOf
             .Where(p => p.Key.Owner is not (Ground or Block) && p.Value != Netlister.GroundNet && dc.ContainsKey(p.Value))
@@ -157,7 +185,7 @@ public static class CircuitTester
             .Select(g => new NetVoltage(g.Key, dc[g.Key], g.ToList()))
             .ToList();
         var bias = dc.Count == 0 ? [] : BiasCheck.Analyze(netlist.Flat, netlist.NetOf, dc);
-        return new CircuitTestReport([], tones, response, voltages, bias, first.Output[^Window..].Average());
+        return new CircuitTestReport([], tones, response, voltages, bias, first.Output[^Window..].Average()) { Delays = delays };
     }
 
     static ToneResult MeasureTone(double level, SimResult result)
