@@ -715,9 +715,25 @@ public partial class MainViewModel : ObservableObject
     /// </summary>
     [ObservableProperty] bool _matchLoudness = true;
 
-    partial void OnMatchLoudnessChanged(bool value) => Status = value
-        ? "Match loudness is on: every sound plays at the same peak level."
-        : "Match loudness is off: you'll hear real volume differences the next time you press play.";
+    /// <summary>
+    /// With Auto-run and Play after run both on, plays the last output again so the change is heard at
+    /// once. No run is needed: this setting doesn't change the circuit's output. A stale output isn't
+    /// replayed, and a run in progress plays its own output at the new setting when it finishes.
+    /// </summary>
+    partial void OnMatchLoudnessChanged(bool value)
+    {
+        var replay = AutoRun && PlayAfterRun && !IsRunning && !IsOutputStale ? _last : null;
+        if (replay is not null) audio.Play(replay.Output, DeckWriter.SampleRate, value);
+
+        Status = (value, replay) switch
+        {
+            (true, null) => "Match loudness is on: every sound plays at the same peak level.",
+            (true, _) => "Match loudness is on: every sound plays at the same peak level. Playing the output.",
+            (false, null) => "Match loudness is off: you'll hear real volume differences the next time you press play.",
+            (false, _) => "Match loudness is off: you'll hear real volume differences. Playing the output." +
+                          LevelNote("The output", replay.Output),
+        };
+    }
 
     void Play(string name, double[] samples)
     {
