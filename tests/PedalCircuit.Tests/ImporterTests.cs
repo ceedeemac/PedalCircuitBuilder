@@ -67,7 +67,7 @@ public class SpiceModelParserTests
             .model DX D(IS=1f)
             .ENDS
             """);
-        var m = Assert.Single(r.Models.Where(x => x.IsSubcircuit));
+        var m = Assert.Single(r.Models, x => x.IsSubcircuit);
         Assert.Equal("AMP1", m.Name);
         Assert.Equal(ModelKind.OpAmp, m.Kind);
         Assert.Equal(["1", "2", "3", "4", "5"], m.SubcircuitPins);
