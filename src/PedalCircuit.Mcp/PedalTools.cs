@@ -24,7 +24,12 @@ public sealed class PedalTools(Lazy<ISimulator> simulator, AppClient app)
 
         A complete pedal has a 9 V battery, a capacitor in series with the input, a capacitor in series with the output, and a volume pot. Name each pot after what it does, such as DRIVE, TONE or VOLUME, and wire it so that turning it up (towards 1) gives more. A single-supply op-amp needs a half-supply reference (two equal resistors and a capacitor to ground), with its + input biased to it through a large resistor.
 
-        The library has no delay, reverb or modulation parts, so echo, reverb, chorus and similar pedals can't be built yet. Say so if the user asks for one.
+        For echo, chorus, flanger and vibrato, use a Delay. Feed it from a buffer, then mix its OUT with the dry sound through two equal resistors (vibrato is the delayed sound alone).
+        - Chorus: a Delay of about 8m, and an Lfo of 0.5 to 1.5 Hz on its MOD pin through a DEPTH pot (LFO OUT to 3, W to MOD, 1 to ground). A flanger is the same with a 1m to 3m delay, a slower Lfo and some feedback.
+        - Echo: a Delay of 0.2 to 0.6, with a pot that feeds part of OUT back to IN for REPEATS. Keep the gain round that loop below 1, or it howls. A pot from the battery to ground with W on MOD makes a TIME knob.
+        Tell the user to choose a note length of 2 seconds or more, so they can hear the sweep or the repeats.
+
+        The library has no reverb part, so reverb can't be built yet. Say so if the user asks for one.
         """;
 
     const string CircuitHelp = """
@@ -91,6 +96,8 @@ public sealed class PedalTools(Lazy<ISimulator> simulator, AppClient app)
         "Potentiometer" => "Needs a value. A knob: \"turn\" from 0 (W at pin 1) to 1 (W at pin 3). For a volume knob: signal to 3, output from W, 1 to ground. The taper is linear.",
         "Diode" => "Needs a partNumber. A is the anode, K the cathode. LEDs are diodes too.",
         "OpAmp" => "Needs a partNumber. One amplifier, even if the real chip is a dual. V+ and V- must be wired, to the battery and ground.",
+        "Delay" => "Needs a value, its time in seconds: 8m is 8 ms, 0.3 is 300 ms. From 0.5m to 2. OUT repeats IN that much later, and rests at GND whatever the DC on IN. Each volt on MOD makes the time 10% longer, and each volt below GND 10% shorter. MOD may be left unwired. GND goes to ground. It needs no supply.",
+        "Lfo" => "Needs a value, its rate in Hz, from 0.05 to 20. OUT is a sine wave, 3 V each way around GND. GND goes to ground. It needs no supply.",
         "Battery" => "9 V unless it has a value.",
         "Resistor" or "Capacitor" or "Inductor" => "Needs a value.",
         _ => "Needs a partNumber.",
@@ -172,7 +179,7 @@ public sealed class PedalTools(Lazy<ISimulator> simulator, AppClient app)
             {
                 ["name"] = Text("Its own name, with no spaces or dots, such as R1 or DRIVE."),
                 ["kind"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. CircuitDescription.Kinds.Select(k => JsonValue.Create(k))]) },
-                ["value"] = new JsonObject { ["type"] = new JsonArray("string", "number"), ["description"] = "Such as 4.7k, 100n or 1M." },
+                ["value"] = new JsonObject { ["type"] = new JsonArray("string", "number"), ["description"] = "Such as 4.7k, 100n or 1M. Seconds for a Delay, Hz for an Lfo." },
                 ["partNumber"] = Text("From list_parts. Diodes, transistors, JFETs and op-amps need one."),
                 ["turn"] = new JsonObject { ["type"] = "number", ["minimum"] = 0, ["maximum"] = 1, ["description"] = "Where a pot's knob is set." },
             },

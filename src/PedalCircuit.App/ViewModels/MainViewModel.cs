@@ -181,6 +181,7 @@ public partial class MainViewModel : ObservableObject
     [
         new("Transistor boost (9 V)", DemoCircuits.TransistorBoost),
         new("Op-amp distortion (9 V)", () => DemoCircuits.OpAmpDistortion()),
+        new("Chorus (9 V)", () => DemoCircuits.Chorus()),
         new("RC low-pass", DemoCircuits.RcLowPass),
     ];
 

@@ -56,6 +56,8 @@ readonly record struct GridBox(double Left, double Top, double Right, double Bot
     {
         Bjt or JfetBase => new GridBox(-1, -1, 2, 1),
         OpAmp => new GridBox(-2, -1, 1, 1),
+        Delay => new GridBox(-1.4, -1.1, 1.4, 1.1),
+        Lfo => new GridBox(-1, -1, 1, 1),
         Battery => new GridBox(-1, -1, 1, 1),
         Ground => new GridBox(-1, 0, 1, 1),
         Block b => new GridBox(-b.HalfWidth, -b.HalfHeight, b.HalfWidth, b.HalfHeight),
@@ -80,6 +82,7 @@ readonly record struct GridBox(double Left, double Top, double Right, double Bot
         {
             Bjt or JfetBase => new GridBox(-3, -2.3, 0, -0.8),
             OpAmp => new GridBox(0, 0.9, 3, 2.3),
+            Delay or Lfo => new GridBox(0.1, 1.1, 1.9, 2.6),
             Battery => new GridBox(-3.9, -0.7, -0.7, 0.7),
             Block b => new GridBox(-1.6, b.HalfHeight, 1.6, b.HalfHeight + 1.7),
             _ => new GridBox(-1.6, 0.7, 1.6, 2.1),
@@ -188,7 +191,7 @@ sealed class Placement
     {
         int[] turns = part switch
         {
-            OpAmp or Block => [0],
+            OpAmp or Delay or Lfo or Block => [0],
             Battery or Bjt or JfetBase => [0, 180],
             _ => [0, 90, 180, 270],
         };

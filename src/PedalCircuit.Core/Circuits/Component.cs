@@ -119,6 +119,9 @@ public abstract class Component
     /// </summary>
     public virtual IEnumerable<(Pin A, Pin B)> DcPaths => [];
 
+    /// <summary>True for a pin that may be left without a wire, such as a delay's MOD.</summary>
+    public virtual bool IsOptional(Pin pin) => false;
+
     /// <summary>Problems with the part's own settings, such as a zero resistance.</summary>
     public virtual IEnumerable<string> Validate() => [];
 

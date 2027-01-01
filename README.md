@@ -22,8 +22,8 @@ ngspice is included, so there is nothing else to install.
 4. Press F5. The app opens with a transistor boost on the canvas.
 5. Press **Run**, then **Play Output**. **Play Input** plays the note without the pedal.
 
-Two more circuits are in the demo list: an op-amp distortion with a Drive knob (RV1), and an
-RC low-pass filter.
+Three more circuits are in the demo list: an op-amp distortion with a Drive knob (RV1), a chorus
+with a DEPTH knob, and an RC low-pass filter.
 
 ## Draw a circuit
 
@@ -41,8 +41,8 @@ RC low-pass filter.
 | New, open, save | Ctrl+N, Ctrl+O, Ctrl+S |
 
 Every circuit needs a ground, an input and an output. Select a part to change its name, value or
-part number in the Properties panel. Resistors, capacitors, inductors and pots also have a slider
-that steps through standard E12 values.
+part number in the Properties panel. Resistors, capacitors, inductors, pots, delays and LFOs also
+have a slider that steps through standard E12 values.
 
 If something is wired wrong, Run explains the problem in plain words and turns the parts
 involved red.
@@ -75,7 +75,7 @@ decay, phase and delay, and a note length of up to 10 seconds. Fill it in by han
 ## Parts
 
 The palette has resistors, capacitors, inductors, potentiometers, diodes and LEDs, NPN and PNP
-transistors, N- and P-channel JFETs, op-amps, a 9 V battery and ground.
+transistors, N- and P-channel JFETs, op-amps, a delay, an LFO, a 9 V battery and ground.
 
 The built-in part numbers are:
 
@@ -88,6 +88,20 @@ An op-amp part is a single amplifier. Wire its V+ and V- pins to the battery and
 
 Each part number is a JSON file in `src/PedalCircuit.Core/Library` that records where its numbers
 came from and on what terms. The Properties panel shows both.
+
+### Delay and LFO
+
+These two make echo, chorus, flanger and vibrato. They are ideal parts, not models of a real chip,
+so they need no battery and add no noise or dullness.
+
+- **Delay** repeats at OUT what went into IN. Its value is the time in seconds, from `0.5m` (half a
+  millisecond) to `2`. Each volt on MOD makes the time 10% longer, and each volt below ground 10%
+  shorter. MOD can be left unwired.
+- **LFO** is a slow sine wave that swings 3 V each way. Its value is the rate in hertz, from 0.05 to
+  20. Wire it to a delay's MOD pin through a pot, and the pot is a depth knob.
+
+Load the chorus from the demo list to see them wired up. Use a note of 2 seconds or longer, so you
+can hear the sweep.
 
 ### Import your own
 
@@ -125,8 +139,8 @@ The circuit arrives as a new, unsaved design, so it never overwrites your files.
 back what was on the canvas. Claude works from measurements and can't hear the result, so the tone
 is yours to judge. It can't see changes you make on the canvas yet.
 
-It can build boosts, fuzzes, overdrives, distortions, filters and tone controls. Echo, reverb and
-chorus need parts the library doesn't have. The circuits it works on are sent to Anthropic as part
+It can build boosts, fuzzes, overdrives, distortions, filters, tone controls, echoes, choruses,
+flangers and vibratos. Reverb needs parts the library doesn't have. The circuits it works on are sent to Anthropic as part
 of your chat, and each request uses some of your Claude allowance.
 
 After you update the Pedal Circuit Builder, build it and install the new `.mcpb` file again.
@@ -154,7 +168,7 @@ Git workflow.
 ## What's next
 
 Next, the AI will be able to read what is on the canvas, so you can ask for changes such as "less
-harsh" after editing a circuit yourself. After that come other AI apps, and a delay part for echo pedals.
+harsh" after editing a circuit yourself. After that come other AI apps.
 
 ## Third-party software
 

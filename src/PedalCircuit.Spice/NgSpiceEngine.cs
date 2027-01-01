@@ -23,6 +23,13 @@ public sealed class NgSpiceEngine : ISimulator
     readonly SendStat _sendStat;
     readonly ControlledExit _exit;
     readonly BGThreadRunning _bgRunning;
+    readonly SendData _sendData;
+    readonly SendInitData _sendInitData;
+    readonly GetVsrcData _getVsrcData;
+
+    /// <summary>The delays of the transient that is running. Empty the rest of the time.</summary>
+    DelayRunner[] _delays = [];
+    int _timeAt = -1;
 
     NgSpiceEngine()
     {
@@ -32,8 +39,15 @@ public sealed class NgSpiceEngine : ISimulator
         _exit = OnExit;
         _bgRunning = (_, _, _) => 0;
 
-        int rc = ngSpice_Init(_sendChar, _sendStat, _exit, IntPtr.Zero, IntPtr.Zero, _bgRunning, IntPtr.Zero);
+        _sendData = OnSendData;
+        _sendInitData = (_, _, _) => 0;   // ngspice sends no data at all unless this is set too
+        _getVsrcData = OnGetVsrcData;
+
+        int rc = ngSpice_Init(_sendChar, _sendStat, _exit, _sendData, _sendInitData, _bgRunning, IntPtr.Zero);
         if (rc != 0) throw new InvalidOperationException($"ngSpice_Init failed ({rc}).");
+        int ident = 0;
+        rc = ngSpice_Init_Sync(_getVsrcData, IntPtr.Zero, IntPtr.Zero, ref ident, IntPtr.Zero);
+        if (rc != 0) throw new InvalidOperationException($"ngSpice_Init_Sync failed ({rc}).");
         LoadCodeModels();
     }
 
@@ -89,6 +103,59 @@ public sealed class NgSpiceEngine : ISimulator
         return 0;
     }
 
+    // ----- Delays: see DelayRunner. An exception must never leave a callback, as it would end the app. -----
+
+    int OnSendData(IntPtr allValues, int count, int id, IntPtr user)
+    {
+        if (_delays.Length == 0) return 0;
+        try
+        {
+            var all = Marshal.PtrToStructure<AllValues>(allValues);
+            IntPtr Vector(int i) => Marshal.ReadIntPtr(all.Values, i * IntPtr.Size);
+            double Value(int i) => i < 0 ? 0 : BitConverter.Int64BitsToDouble(Marshal.ReadInt64(Vector(i), IntPtr.Size));
+
+            if (_timeAt < 0)
+            {
+                var names = Enumerable.Range(0, all.Count)
+                    .Select(i => StripV(Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(Vector(i))) ?? "")).ToList();
+                _timeAt = names.FindIndex(n => n.Equals("time", StringComparison.OrdinalIgnoreCase));
+                if (_timeAt < 0) return 0;
+                foreach (var d in _delays) d.FindNets(names);
+            }
+            double time = Value(_timeAt);
+            foreach (var d in _delays) d.Record(time, Value);
+        }
+        catch (Exception ex) { lock (_log) _log.AppendLine("[delay: " + ex.Message + "]"); }
+        return 0;
+    }
+
+    int OnGetVsrcData(ref double volts, double time, IntPtr source, int id, IntPtr user)
+    {
+        volts = 0;
+        try
+        {
+            var name = Marshal.PtrToStringUTF8(source);
+            foreach (var d in _delays)
+                if (d.Source.Equals(name, StringComparison.OrdinalIgnoreCase)) volts = d.VoltsAt(time);
+        }
+        catch (Exception ex) { lock (_log) _log.AppendLine("[delay: " + ex.Message + "]"); }
+        return 0;
+    }
+
+    /// <summary>
+    /// A vector on the even 48 kHz grid that INTERP asks for. ngspice must never see that option: with it,
+    /// ngspice tells a delay interpolated values instead of its real steps, which dulls the treble. And once
+    /// one run has used it, every later run in the process does too, and nothing turns it off.
+    /// </summary>
+    /// <param name="cubic">For a deck with delays. Without, a straight line between steps, just as INTERP does it.</param>
+    static double[] OnGrid(double[] time, double[] values, bool cubic)
+    {
+        var grid = new double[(int)Math.Floor(time[^1] * DeckWriter.SampleRate + 1e-6) + 1];
+        for (int i = 0; i < grid.Length; i++)
+            grid[i] = DelayRunner.Between(time, values, i / (double)DeckWriter.SampleRate, cubic);
+        return grid;
+    }
+
     public Task<SimResult> RunAsync(string deck, string outputNode, CancellationToken ct = default) =>
         Task.Run(() => Run(deck, outputNode, ct), ct);
 
@@ -99,17 +166,32 @@ public sealed class NgSpiceEngine : ISimulator
             ct.ThrowIfCancellationRequested();
             lock (_log) _log.Clear();
 
+            var delays = DelayLine.In(deck).Select(d => new DelayRunner(d)).ToArray();
+            bool evenGrid = deck.Contains(DeckWriter.EvenGrid);
+            deck = deck.Replace(DeckWriter.EvenGrid, "*");   // never for ngspice itself: see OnGrid
+
             LoadCircuit(deck);
-            if (ngSpice_Command("run") != 0)
-                throw new SimulationException("ngspice 'run' failed.", Log());
+            try
+            {
+                (_delays, _timeAt) = (delays, -1);
+                if (ngSpice_Command("run") != 0)
+                    throw new SimulationException("ngspice 'run' failed.", Log());
+            }
+            finally { _delays = []; }
 
             try
             {
                 var time = ReadVector("time");
                 var output = ReadVector(outputNode);
                 var input = TryReadVector("in") ?? new double[time.Length];
+                if (evenGrid)
+                    (time, output, input) = (OnGrid(time, time, false), OnGrid(time, output, delays.Length > 0), OnGrid(time, input, delays.Length > 0));
                 var dc = ReadOperatingPoint();
-                return new SimResult(time, output, input, Log()) { DcVoltages = dc };
+                return new SimResult(time, output, input, Log())
+                {
+                    DcVoltages = dc,
+                    DelayRanges = delays.ToDictionary(d => d.Source, d => (d.Shortest, d.Longest), StringComparer.OrdinalIgnoreCase),
+                };
             }
             finally
             {

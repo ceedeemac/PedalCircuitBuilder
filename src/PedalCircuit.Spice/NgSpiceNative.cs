@@ -27,6 +27,26 @@ internal static class NgSpiceNative
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate int BGThreadRunning([MarshalAs(UnmanagedType.I1)] bool notRunning, int id, IntPtr user);
 
+    /// <summary>Every vector's value at a time step ngspice has accepted. See <see cref="AllValues"/>.</summary>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate int SendData(IntPtr allValues, int count, int id, IntPtr user);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate int SendInitData(IntPtr allInfo, int id, IntPtr user);
+
+    /// <summary>Asks for the voltage of a source marked "external" at a time.</summary>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate int GetVsrcData(ref double volts, double time, IntPtr source, int id, IntPtr user);
+
+    /// <summary>vecvaluesall: an array of pointers to vecvalues, each a name (char*) and then its value (double).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct AllValues
+    {
+        public int Count;
+        public int Index;
+        public IntPtr Values;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct VectorInfo
     {
@@ -40,7 +60,10 @@ internal static class NgSpiceNative
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int ngSpice_Init(SendChar printfcn, SendStat statfcn, ControlledExit ngexit,
-        IntPtr sendData, IntPtr sendInitData, BGThreadRunning bgtrun, IntPtr userData);
+        SendData sendData, SendInitData sendInitData, BGThreadRunning bgtrun, IntPtr userData);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int ngSpice_Init_Sync(GetVsrcData vsrcData, IntPtr isrcData, IntPtr syncData, ref int ident, IntPtr userData);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int ngSpice_Command([MarshalAs(UnmanagedType.LPUTF8Str)] string command);

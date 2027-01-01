@@ -297,6 +297,8 @@ public partial class PartViewModel : ObservableObject
         Potentiometer p => SpiceValue.Format(p.Value),
         Semiconductor s => s.PartNumber,
         Battery b => SpiceValue.Format(b.Volts) + "V",
+        Delay d => SpiceValue.Format(d.Seconds) + "s",
+        Lfo l => Plain(l.Hertz) + " Hz",
         Block b => b.BlockName,
         _ => "",
     };
@@ -325,6 +327,8 @@ public partial class PartViewModel : ObservableObject
         Jfet => "N-channel JFET",
         PJfet => "P-channel JFET",
         OpAmp => "Op-amp",
+        Delay => "Delay",
+        Lfo => "LFO (slow wave)",
         Battery => "Battery",
         Ground => "Ground",
         Block b => "Block: " + b.BlockName,
@@ -356,6 +360,8 @@ public partial class PartViewModel : ObservableObject
         Potentiometer p => SpiceValue.Format(p.Value) + " pot",
         Semiconductor s => s.PartNumber,
         Battery bat => SpiceValue.Format(bat.Volts) + "V",
+        Delay d => SpiceValue.Format(d.Seconds) + "s",
+        Lfo lfo => Plain(lfo.Hertz) + " Hz",
         Block blk => blk.BlockName,
         _ => "",
     };
@@ -378,8 +384,8 @@ public partial class PartViewModel : ObservableObject
         }
     }
 
-    /// <summary>Resistance, capacitance, inductance or voltage: whatever the part's one number is.</summary>
-    public bool HasValue => Model is TwoTerminal or Potentiometer or Battery;
+    /// <summary>Resistance, capacitance, inductance, voltage, time or rate: whatever the part's one number is.</summary>
+    public bool HasValue => Model is TwoTerminal or Potentiometer or Battery or Delay or Lfo;
 
     public string ValueUnit => Model switch
     {
@@ -387,6 +393,8 @@ public partial class PartViewModel : ObservableObject
         Capacitor => "farads",
         Inductor => "henries",
         Battery => "volts",
+        Delay => "seconds",
+        Lfo => "hertz",
         _ => "",
     };
 
@@ -418,6 +426,8 @@ public partial class PartViewModel : ObservableObject
             case TwoTerminal t: t.Value = v; break;
             case Potentiometer p: p.Value = v; break;
             case Battery b: b.Volts = v; break;
+            case Delay d: d.Seconds = v; break;
+            case Lfo l: l.Hertz = v; break;
         }
         OnPropertyChanged(nameof(ValueLabel));
         Editor.NotifyChanged();
@@ -429,8 +439,8 @@ public partial class PartViewModel : ObservableObject
     int _sweepIndex;
     bool _sliding;
 
-    /// <summary>Resistors, capacitors, inductors and pots get a slider. A battery's voltage doesn't.</summary>
-    public bool HasSweep => Model is TwoTerminal or Potentiometer;
+    /// <summary>Resistors, capacitors, inductors, pots, delays and LFOs get a slider. A battery's voltage doesn't.</summary>
+    public bool HasSweep => Model is TwoTerminal or Potentiometer or Delay or Lfo;
 
     public int SweepMaximum => Math.Max(0, _sweep.Count - 1);
 
@@ -443,21 +453,28 @@ public partial class PartViewModel : ObservableObject
             value = Math.Clamp(value, 0, SweepMaximum);
             if (!SetProperty(ref _sweepIndex, value) || _sweep.Count == 0) return;
             _sliding = true;
-            try { ValueText = SpiceValue.Format(_sweep[value]); }
+            try { ValueText = Show(_sweep[value]); }
             finally { _sliding = false; }
             OnPropertyChanged(nameof(SweepRangeText));
         }
     }
 
     public string SweepRangeText => _sweep.Count == 0 ? ""
-        : $"{SpiceValue.Format(_sweep[0])} to {SpiceValue.Format(_sweep[^1])} in standard steps";
+        : $"{Show(_sweep[0])} to {Show(_sweep[^1])} in standard steps";
 
     void ResetSweep()
     {
         if (!HasSweep) return;
-        double v = Model switch { TwoTerminal t => t.Value, Potentiometer p => p.Value, _ => 0 };
+        double v = Model switch { TwoTerminal t => t.Value, Potentiometer p => p.Value, Delay d => d.Seconds, Lfo l => l.Hertz, _ => 0 };
         if (!double.IsFinite(v) || v <= 0) return;
-        _sweep = PreferredValues.SweepAround(v);
+        var (low, high) = Model switch
+        {
+            Delay => (Delay.MinSeconds, Delay.MaxSeconds),
+            Lfo => (Lfo.MinHertz, Lfo.MaxHertz),
+            _ => (0, double.PositiveInfinity),
+        };
+        var steps = PreferredValues.SweepAround(v).Where(x => x >= low && x <= high).ToList();
+        _sweep = steps.Count > 0 ? steps : [Math.Clamp(v, low, high)];
         _sweepIndex = PreferredValues.IndexOf(_sweep, v);
         OnPropertyChanged(nameof(SweepMaximum));
         OnPropertyChanged(nameof(SweepIndex));
@@ -469,8 +486,15 @@ public partial class PartViewModel : ObservableObject
         TwoTerminal t => SpiceValue.Format(t.Value),
         Potentiometer p => SpiceValue.Format(p.Value),
         Battery b => SpiceValue.Format(b.Volts),
+        Delay d => SpiceValue.Format(d.Seconds),
+        Lfo l => Plain(l.Hertz),
         _ => "",
     };
+
+    /// <summary>A value as the Value box writes it. An LFO's rate reads 0.8, not 800m.</summary>
+    string Show(double v) => Model is Lfo ? Plain(v) : SpiceValue.Format(v);
+
+    static string Plain(double v) => v.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
 
     public bool HasPartNumber => Model is Semiconductor;
 

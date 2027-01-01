@@ -127,4 +127,45 @@ public static class DemoCircuits
         c.OutputPin = rclip.B;
         return c;
     }
+
+    /// <summary>
+    /// A chorus on a 9 V battery, with a DEPTH knob. An op-amp buffer feeds the dry sound and a
+    /// delay of about 8 ms, and two equal resistors mix them. An LFO sweeps the delay, which bends the
+    /// delayed copy's pitch a little up and down, like a second guitar that is never quite in tune.
+    /// </summary>
+    /// <param name="depth">Where the DEPTH knob sits, from 0 (no sweep) to 1 (about 2 ms each way).</param>
+    public static Circuit Chorus(double depth = 0.5)
+    {
+        var c = new Circuit();
+        var bat = c.Add(new Battery("BAT", 9));
+        var cin = c.Add(new Capacitor("CIN", 100e-9));
+        var ra = c.Add(new Resistor("RA", 100e3));         // 9 V to 4.5 V divider
+        var ra2 = c.Add(new Resistor("RA2", 100e3));
+        var cref = c.Add(new Capacitor("CREF", 10e-6));
+        var rb = c.Add(new Resistor("RB", 1e6));           // biases the + input at 4.5 V
+        var u1 = c.Add(new OpAmp("U1", "TL072"));          // buffer
+        var cout = c.Add(new Capacitor("COUT", 1e-6));
+        var dly = c.Add(new Delay("DLY1", 8e-3));
+        var lfo = c.Add(new Lfo("LFO1", 0.8));
+        var pot = c.Add(new Potentiometer("DEPTH", 10e3, depth));
+        var dry = c.Add(new Resistor("RDRY", 10e3));
+        var wet = c.Add(new Resistor("RWET", 10e3));
+        var rl = c.Add(new Resistor("RL", 100e3));
+        var gnd = c.Add(new Ground());
+
+        c.ConnectAll(bat.Plus, ra.A, u1.SupplyPlus);                  // vcc
+        c.ConnectAll(ra.B, ra2.A, cref.A, rb.B);                      // the 4.5 V point
+        c.ConnectAll(cin.B, rb.A, u1.NonInverting);
+        c.ConnectAll(u1.Output, u1.Inverting, cout.A);
+        c.ConnectAll(cout.B, dry.A, dly.In);
+        c.Connect(dly.Out, wet.A);
+        c.Connect(lfo.Out, pot.Lug3);
+        c.Connect(pot.Wiper, dly.Mod);
+        c.ConnectAll(dry.B, wet.B, rl.A);                             // the mix
+        c.ConnectAll(gnd.Pin, bat.Minus, u1.SupplyMinus, ra2.B, cref.B, dly.Gnd, lfo.Gnd, pot.Lug1, rl.B);
+
+        c.InputPin = cin.A;
+        c.OutputPin = rl.A;
+        return AutoLayout.Arrange(c);
+    }
 }

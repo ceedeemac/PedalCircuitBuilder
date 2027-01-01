@@ -25,6 +25,8 @@ public static class PartSymbols
         Jfet => (JfetLines, "M-4,0 L-14,-5 L-14,5 Z"),   // arrow into the channel: N-channel
         PJfet => (JfetLines, "M-14,0 L-4,-5 L-4,5 Z"),   // arrow out of the channel: P-channel
         OpAmp => (OpAmpLines, ""),
+        Delay => (DelayLines, ""),
+        Lfo => (LfoLines, ""),
         Battery => ("M0,-40 L0,-6 M-16,-6 L16,-6 M-8,6 L8,6 M0,6 L0,40 M18,-18 L26,-18 M22,-22 L22,-14", ""),
         Ground => ("M0,-20 L0,0 M-14,0 L14,0 M-9,6 L9,6 M-4,12 L4,12", ""),
         Block b => (BlockLines(b), ""),
@@ -41,6 +43,8 @@ public static class PartSymbols
         Potentiometer => "M-28,-14 L28,-14 L28,14 L-28,14 Z M-8,-28 L8,-28 L8,-14 L-8,-14 Z",
         Bjt or JfetBase => "M-18,-24 L24,-24 L24,24 L-18,24 Z",
         OpAmp => "M-26,-36 L30,0 L-26,36 Z",
+        Delay => "M-28,-22 L28,-22 L28,22 L-28,22 Z",
+        Lfo => "M-20,-20 L20,-20 L20,20 L-20,20 Z",
         Battery => "M-20,-14 L20,-14 L20,14 L-20,14 Z",
         Ground => "M-16,-6 L16,-6 L16,16 L-16,16 Z",
         _ => "M-28,-14 L28,-14 L28,14 L-28,14 Z",
@@ -54,6 +58,14 @@ public static class PartSymbols
     const string OpAmpLines = "M-26,-36 L-26,36 L30,0 Z M-40,-20 L-26,-20 M-40,20 L-26,20 M30,0 L40,0 M0,-40 L0,-19 M0,40 L0,19 " +
                               "M-21,-20 L-13,-20 M-21,20 L-13,20 M-17,16 L-17,24";
 
+    // A box with a tall pulse and, after it, a smaller copy.
+    const string DelayLines = "M-28,-22 L28,-22 L28,22 L-28,22 Z M-40,0 L-28,0 M28,0 L40,0 M0,-40 L0,-22 M0,22 L0,40 " +
+                              "M-22,12 L-14,12 L-14,-12 L-6,-12 L-6,12 L6,12 L6,0 L14,0 L14,12 L22,12";
+
+    // A circle with one wave of a sine in it.
+    const string LfoLines = "M-20,0 A20,20 0 0 1 20,0 A20,20 0 0 1 -20,0 M20,0 L40,0 M0,20 L0,40 " +
+                            "M-12,0 C-8,-14 -4,-14 0,0 C4,14 8,14 12,0";
+
     /// <summary>
     /// Where the name and value go, relative to the centre, before rotation:
     /// below a horizontal part, left of a battery, top left of a transistor. Null for none.
@@ -65,6 +77,7 @@ public static class PartSymbols
         Battery => new Vector(-30, 0),
         Bjt or JfetBase => new Vector(-30, -30),
         OpAmp => new Vector(30, 32),
+        Delay or Lfo => new Vector(20, 37),
         _ => new Vector(0, 28),
     };
 

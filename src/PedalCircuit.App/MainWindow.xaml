@@ -348,7 +348,7 @@
                         </TextBlock>
                         <TextBox Text="{Binding ValueText, UpdateSourceTrigger=PropertyChanged, Delay=300}" />
                         <TextBlock Text="{Binding ValueError}" Foreground="#F77" TextWrapping="Wrap" FontSize="11" />
-                        <TextBlock Text="Examples: 4k7, 100n, 2.2u, 1M" Foreground="#888" FontSize="11" />
+                        <TextBlock Text="Examples: 4k7, 100n, 2.2u, 1M, 8m" Foreground="#888" FontSize="11" />
                         <StackPanel Visibility="{Binding HasSweep, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
                             <Slider Minimum="0" Maximum="{Binding SweepMaximum}" Value="{Binding SweepIndex}"
                                     SmallChange="1" LargeChange="3" TickFrequency="1" IsSnapToTickEnabled="True"

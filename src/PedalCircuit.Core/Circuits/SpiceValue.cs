@@ -28,7 +28,7 @@ public static class SpiceValue
         ("f", 1e-15),                // lower case only: "F" is farads
     ];
 
-    static readonly string[] Units = ["ohms", "ohm", "Ω", "F", "H", "V", "A"];
+    static readonly string[] Units = ["ohms", "ohm", "Ω", "F", "H", "V", "A", "s", "Hz"];
 
     static readonly (double Scale, string Suffix)[] FormatGroups =
     [

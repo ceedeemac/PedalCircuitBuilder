@@ -136,6 +136,8 @@ public static class DesignFile
         Jfet => "Jfet",
         PJfet => "PJfet",
         OpAmp => "OpAmp",
+        Delay => "Delay",
+        Lfo => "Lfo",
         Battery => "Battery",
         Ground => "Ground",
         Block => "Block",
@@ -163,6 +165,8 @@ public static class DesignFile
             "Jfet" => new Jfet(name, Number("J201")),
             "PJfet" => new PJfet(name, Number("2N5460")),
             "OpAmp" => new OpAmp(name, Number("TL072")),
+            "Delay" => new Delay(name, Value(8e-3)),
+            "Lfo" => new Lfo(name, Value(0.8)),
             "Battery" => new Battery(name, Value(9)),
             "Ground" => new Ground(string.IsNullOrEmpty(name) ? "GND" : name),
             "Block" => BlockFrom(p.Block ?? throw new DesignFileException($"Block {name} has nothing inside it."), name),
@@ -174,6 +178,8 @@ public static class DesignFile
     {
         TwoTerminal t => t.Value,
         Potentiometer p => p.Value,
+        Delay d => d.Seconds,
+        Lfo l => l.Hertz,
         Battery b => b.Volts,
         _ => null,
     };
